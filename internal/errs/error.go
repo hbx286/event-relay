@@ -1,4 +1,4 @@
-package error
+package errs
 
 type BusinessError struct {
 	Code    int

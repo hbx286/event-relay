@@ -10,6 +10,9 @@ import (
 	"github.com/hbx286/event-relay/internal/router"
 )
 
+// @title Event Relay API
+// @version 1.0
+// @description 事件转发与投递管理平台
 func main() {
 	config, err := config.Load()
 	if err != nil {

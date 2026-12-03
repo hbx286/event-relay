@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/hbx286/event-relay/internal/error"
+	"github.com/hbx286/event-relay/internal/errs"
 	"github.com/hbx286/event-relay/internal/response"
 )
 
@@ -30,7 +30,7 @@ func BusinessErrorHandler() gin.HandlerFunc {
 		}
 
 		// 5. 判断是否属于自定义业务错误
-		var bizErr *error.BusinessError
+		var bizErr *errs.BusinessError
 
 		if errors.As(err, &bizErr) {
 			response.Fail(

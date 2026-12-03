@@ -2,15 +2,15 @@ package response
 
 import "github.com/gin-gonic/gin"
 
-type Response struct {
+type Response[T any] struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
-	Data    any    `json:"data"`
+	Data    T      `json:"data"`
 }
 
 // 成功响应
-func Success(c *gin.Context, status int, data any) {
-	c.JSON(status, Response{
+func Success[T any](c *gin.Context, status int, data T) {
+	c.JSON(status, Response[T]{
 		Code:    0,
 		Message: "success",
 		Data:    data,
@@ -19,7 +19,7 @@ func Success(c *gin.Context, status int, data any) {
 
 // 失败响应
 func Fail(c *gin.Context, status int, code int, message string) {
-	c.JSON(status, Response{
+	c.JSON(status, Response[any]{
 		Code:    code,
 		Message: message,
 		Data:    nil,

@@ -1,0 +1,223 @@
+{
+    "components": {
+        "schemas": {
+            "dto.ApplicationResponse": {
+                "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "dto.CreateApplicationRequest": {
+                "properties": {
+                    "description": {
+                        "maxLength": 255,
+                        "type": "string"
+                    },
+                    "name": {
+                        "maxLength": 64,
+                        "minLength": 2,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name"
+                ],
+                "type": "object"
+            },
+            "response.Response-any": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {},
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "response.Response-dto_ApplicationResponse": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/dto.ApplicationResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "router.ProbeResponse": {
+                "properties": {
+                    "status": {
+                        "example": "ok",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            }
+        }
+    },
+    "info": {
+        "description": "事件转发与投递管理平台",
+        "title": "Event Relay API",
+        "version": "1.0"
+    },
+    "externalDocs": {
+        "description": "",
+        "url": ""
+    },
+    "paths": {
+        "/api/v1/applications/{id}": {
+            "get": {
+                "description": "根据应用 ID 获取应用详细信息",
+                "parameters": [
+                    {
+                        "description": "应用ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/response.Response-dto_ApplicationResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/response.Response-any"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "summary": "获取应用详情",
+                "tags": [
+                    "应用管理"
+                ]
+            },
+            "post": {
+                "description": "创建应用",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/dto.CreateApplicationRequest",
+                                "summary": "body",
+                                "description": "创建应用请求"
+                            }
+                        }
+                    },
+                    "description": "创建应用请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/response.Response-dto_ApplicationResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/response.Response-any"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "summary": "创建应用",
+                "tags": [
+                    "应用管理"
+                ]
+            }
+        },
+        "/health": {
+            "get": {
+                "description": "检查 HTTP 服务是否正常运行",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/router.ProbeResponse"
+                                }
+                            }
+                        },
+                        "description": "服务存活"
+                    }
+                },
+                "summary": "存活检查",
+                "tags": [
+                    "系统探针"
+                ]
+            }
+        },
+        "/ready": {
+            "get": {
+                "description": "检查服务是否具备处理请求的能力，包括数据库连接状态",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/router.ProbeResponse"
+                                }
+                            }
+                        },
+                        "description": "服务就绪"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/router.ProbeResponse"
+                                }
+                            }
+                        },
+                        "description": "服务不可用"
+                    }
+                },
+                "summary": "就绪检查",
+                "tags": [
+                    "系统探针"
+                ]
+            }
+        }
+    },
+    "openapi": "3.1.0"
+}
