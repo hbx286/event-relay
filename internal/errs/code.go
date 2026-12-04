@@ -10,4 +10,8 @@ const (
 
 	// 请求参数错误
 	CodeRequestParamError int = 40000
+
+	// 鉴权
+	CodeUnauthorized int = 40100
+	CodeForbidden    int = 40300
 )

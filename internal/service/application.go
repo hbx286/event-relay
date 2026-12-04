@@ -183,6 +183,42 @@ func (s *ApplicationService) Delete(
 	return err
 }
 
+// 根据 API Key 认证应用身份
+func (s *ApplicationService) Authenticate(
+	ctx context.Context,
+	apiKey string,
+) (*model.Application, error) {
+
+	// 1. 校验 API Key 是否为空
+	if apiKey == "" {
+		return nil, errs.ErrInvalidAPIKey
+	}
+
+	// 2. 计算 API Key 哈希值
+	hash := hashAPIKey(apiKey)
+
+	// 3. 根据哈希值查询应用
+	app, err := s.repo.GetByAPIKeyHash(ctx, hash)
+
+	// 4. 应用不存在，说明 API Key 无效
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, errs.ErrInvalidAPIKey
+	}
+
+	// 5. 数据库连接异常等其他错误
+	if err != nil {
+		return nil, fmt.Errorf("认证应用失败: %w", err)
+	}
+
+	// 6. 判断应用是否启用
+	if !app.Enabled {
+		return nil, errs.ErrApplicationDisabled
+	}
+
+	// 7. 返回认证成功的应用
+	return app, nil
+}
+
 // 生成随机 API Key
 func generateAPIKey() (string, error) {
 	// 32 字节，即 256 bit 随机数据
