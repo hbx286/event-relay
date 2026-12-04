@@ -26,6 +26,45 @@ func NewApplicationHandler(
 	}
 }
 
+// 获取应用列表
+// @Summary 获取应用列表
+// @Description 获取应用列表
+// @Tags 应用管理
+// @Produce json
+// @Param cursor query int64 false "分页游标"
+// @Param limit query int false "每页数量" default(20) minimum(1) maximum(100)
+// @Success 200 {object} response.CursorResponse[dto.ApplicationResponse]
+// @Failure 200 {object} response.Response[any]
+// @Router /api/v1/applications [get]
+func (h *ApplicationHandler) List(c *gin.Context) error {
+	var req dto.CursorRequest[int64]
+	if err := c.ShouldBindQuery(&req); err != nil {
+		return &errs.BusinessError{
+			Code:    errs.CodeRequestParamError,
+			Message: "请求参数错误",
+		}
+	}
+
+	apps, hasMore, err := h.service.GetList(c.Request.Context(), req.Cursor, req.Limit)
+	if err != nil {
+		return err
+	}
+	result := make([]dto.ApplicationResponse, len(apps))
+	for i, value := range apps {
+		result[i] = toApplicationResponse(&value)
+	}
+
+	response.Success(
+		c,
+		http.StatusOK,
+		response.CursorResponse[dto.ApplicationResponse]{
+			List:    result,
+			HasMore: hasMore,
+		},
+	)
+	return nil
+}
+
 // 创建应用
 // @Summary 创建应用
 // @Description 创建应用
@@ -35,14 +74,14 @@ func NewApplicationHandler(
 // @Param body body dto.CreateApplicationRequest true "创建应用请求"
 // @Success 200 {object} response.Response[dto.ApplicationResponse]
 // @Failure 200 {object} response.Response[any]
-// @Router /api/v1/applications/{id} [post]
+// @Router /api/v1/applications [post]
 func (h *ApplicationHandler) Create(c *gin.Context) error {
 	var req dto.CreateApplicationRequest
 
 	// 1. 绑定并校验 JSON 参数
 	if err := c.ShouldBindJSON(&req); err != nil {
 		return &errs.BusinessError{
-			Code:    40000,
+			Code:    errs.CodeRequestParamError,
 			Message: "请求参数错误",
 		}
 	}
@@ -68,7 +107,7 @@ func (h *ApplicationHandler) Create(c *gin.Context) error {
 	c.Header("Cache-Control", "no-store")
 
 	// 4. 返回统一响应
-	response.Success(c, http.StatusCreated, result)
+	response.Success(c, http.StatusOK, result)
 
 	return nil
 }
@@ -89,16 +128,13 @@ func (h *ApplicationHandler) GetByID(c *gin.Context) error {
 	// 校验 ID 格式及取值范围
 	if err != nil || id <= 0 {
 		return &errs.BusinessError{
-			Code:    40000,
-			Message: "无效的应用ID",
+			Code:    errs.CodeRequestParamError,
+			Message: "请求参数错误",
 		}
 	}
 
 	// 2. 调用 Service
-	app, err := h.service.GetByID(
-		c.Request.Context(),
-		id,
-	)
+	app, err := h.service.GetByID(c.Request.Context(), id)
 
 	if err != nil {
 		return err
@@ -111,6 +147,92 @@ func (h *ApplicationHandler) GetByID(c *gin.Context) error {
 		toApplicationResponse(app),
 	)
 
+	return nil
+}
+
+// 更新应用
+// @Summary 更新应用
+// @Description 更新应用
+// @Tags 应用管理
+// @Accept json
+// @Produce json
+// @Param id path int true "应用ID"
+// @Param body body dto.UpdateApplicationRequest true "更新应用请求"
+// @Success 200 {object} response.Response[any]
+// @Failure 200 {object} response.Response[any]
+// @Router /api/v1/applications/{id} [patch]
+func (h *ApplicationHandler) Update(c *gin.Context) error {
+	var req dto.UpdateApplicationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		return &errs.BusinessError{
+			Code:    errs.CodeRequestParamError,
+			Message: "请求参数错误",
+		}
+	}
+
+	var path dto.IDRequest
+
+	if err := c.ShouldBindUri(&path); err != nil {
+		return &errs.BusinessError{
+			Code:    errs.CodeRequestParamError,
+			Message: "请求参数错误",
+		}
+	}
+
+	data := make(map[string]any)
+
+	if req.Name != nil {
+		data["name"] = *req.Name
+	}
+
+	if req.Description != nil {
+		data["description"] = *req.Description
+	}
+
+	if req.Enabled != nil {
+		data["enabled"] = *req.Enabled
+	}
+
+	if len(data) == 0 {
+		response.Success[any](c, http.StatusOK, nil)
+		return nil
+	}
+
+	err := h.service.UpdateByID(c.Request.Context(), path.ID, data)
+	if err != nil {
+		return err
+	}
+
+	response.Success[any](c, http.StatusOK, nil)
+	return nil
+}
+
+// 删除应用
+// @Summary 删除应用
+// @Description 删除应用
+// @Tags 应用管理
+// @Accept json
+// @Produce json
+// @Param id path int true "应用ID"
+// @Success 200 {object} response.Response[any]
+// @Failure 200 {object} response.Response[any]
+// @Router /api/v1/applications/{id} [delete]
+func (h *ApplicationHandler) Delete(c *gin.Context) error {
+	var req dto.IDRequest
+
+	if err := c.ShouldBindUri(&req); err != nil {
+		return &errs.BusinessError{
+			Code:    errs.CodeRequestParamError,
+			Message: "请求参数错误",
+		}
+	}
+
+	err := h.service.Delete(c.Request.Context(), req.ID)
+	if err != nil {
+		return err
+	}
+
+	response.Success[any](c, http.StatusOK, nil)
 	return nil
 }
 

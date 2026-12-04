@@ -8,6 +8,13 @@ type CreateApplicationRequest struct {
 	Description string `json:"description" binding:"max=255"`
 }
 
+// 更新应用请求
+type UpdateApplicationRequest struct {
+	Name        *string `json:"name" binding:"omitempty,min=2,max=64"`
+	Description *string `json:"description" binding:"omitempty,max=255"`
+	Enabled     *bool   `json:"enabled" binding:"omitempty"`
+}
+
 // 应用详情响应
 type ApplicationResponse struct {
 	ID          int64     `json:"id"`

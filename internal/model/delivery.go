@@ -6,41 +6,41 @@ import "time"
 type DeliveryStatus string
 
 const (
-    DeliveryPending    DeliveryStatus = "PENDING"
-    DeliveryProcessing DeliveryStatus = "PROCESSING"
-    DeliveryRetrying   DeliveryStatus = "RETRYING"
-    DeliverySuccess    DeliveryStatus = "SUCCESS"
-    DeliveryFailed     DeliveryStatus = "FAILED"
+	DeliveryPending    DeliveryStatus = "PENDING"
+	DeliveryProcessing DeliveryStatus = "PROCESSING"
+	DeliveryRetrying   DeliveryStatus = "RETRYING"
+	DeliverySuccess    DeliveryStatus = "SUCCESS"
+	DeliveryFailed     DeliveryStatus = "FAILED"
 )
 
 type Delivery struct {
-    BaseModel
+	BaseModel
 
-    // 关联信息
-    ApplicationID  int64 `gorm:"not null"`
-    EventID        int64 `gorm:"not null"`
-    SubscriptionID int64 `gorm:"not null"`
+	// 关联信息
+	ApplicationID  int64 `gorm:"not null"`
+	EventID        int64 `gorm:"not null"`
+	SubscriptionID int64 `gorm:"not null"`
 
-    // 投递配置快照
-    Endpoint    string `gorm:"type:text;not null"`
-    TimeoutMS   int32  `gorm:"column:timeout_ms;not null"`
-    MaxAttempts int32  `gorm:"not null"`
+	// 投递配置快照
+	Endpoint    string `gorm:"type:text;not null"`
+	TimeoutMS   int32  `gorm:"column:timeout_ms;not null"`
+	MaxAttempts int32  `gorm:"not null"`
 
-    // 任务状态
-    Status        DeliveryStatus `gorm:"type:varchar(16);not null"`
-    AttemptCount  int32          `gorm:"not null"`
-    NextAttemptAt time.Time      `gorm:"not null"`
+	// 任务状态
+	Status        DeliveryStatus `gorm:"type:varchar(16);not null"`
+	AttemptCount  int32          `gorm:"not null"`
+	NextAttemptAt time.Time      `gorm:"not null"`
 
-    // 任务领取信息
-    WorkerID   *string    `gorm:"type:varchar(64)"`
-    LeaseUntil *time.Time
-    ClaimToken *string    `gorm:"type:uuid"`
+	// 任务领取信息
+	WorkerID   *string `gorm:"type:varchar(64)"`
+	LeaseUntil *time.Time
+	ClaimToken *string `gorm:"type:uuid"`
 
-    // 手动重放
-    ReplayOfID *int64
-    ReplayKey  *string `gorm:"type:varchar(128)"`
+	// 手动重放
+	ReplayOfID *int64
+	ReplayKey  *string `gorm:"type:varchar(128)"`
 }
 
 func (Delivery) TableName() string {
-    return "deliveries"
+	return "deliveries"
 }

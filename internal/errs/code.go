@@ -1,0 +1,13 @@
+package errs
+
+const (
+	CodeSuccess int = 0
+
+	// 业务实体不存在
+	CodeEntityNotFound int = 10001
+	// 业务实体已存在
+	CodeEntityExisted int = 10002
+
+	// 请求参数错误
+	CodeRequestParamError int = 40000
+)

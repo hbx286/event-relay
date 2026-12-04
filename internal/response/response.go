@@ -8,6 +8,11 @@ type Response[T any] struct {
 	Data    T      `json:"data"`
 }
 
+type CursorResponse[T any] struct {
+	List    []T  `json:"list"`
+	HasMore bool `json:"has_more"`
+}
+
 // 成功响应
 func Success[T any](c *gin.Context, status int, data T) {
 	c.JSON(status, Response[T]{

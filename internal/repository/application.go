@@ -19,6 +19,21 @@ func NewApplicationRepository(db *gorm.DB) *ApplicationRepository {
 	}
 }
 
+// 获取应用列表
+func (r *ApplicationRepository) List(
+	ctx context.Context,
+	cursor *int64,
+	limit int,
+) ([]model.Application, error) {
+	var applications []model.Application
+	stmt := r.db.WithContext(ctx)
+	if cursor != nil {
+		stmt = stmt.Where("id > ?", *cursor)
+	}
+	err := stmt.Order("id").Limit(limit).Find(&applications).Error
+	return applications, err
+}
+
 // 创建应用
 func (r *ApplicationRepository) Create(
 	ctx context.Context,
@@ -45,6 +60,25 @@ func (r *ApplicationRepository) GetByID(
 	return &app, nil
 }
 
+// 根据 name 查询应用
+func (r *ApplicationRepository) GetByName(
+	ctx context.Context,
+	name string,
+) (*model.Application, error) {
+	var app model.Application
+
+	err := r.db.WithContext(ctx).
+		Where("name = ?", name).
+		First(&app).
+		Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &app, nil
+}
+
 // 根据 API Key 哈希值查询应用
 func (r *ApplicationRepository) GetByAPIKeyHash(
 	ctx context.Context,
@@ -62,4 +96,38 @@ func (r *ApplicationRepository) GetByAPIKeyHash(
 	}
 
 	return &app, nil
+}
+
+// 更新
+func (r *ApplicationRepository) Update(
+	ctx context.Context,
+	id int64,
+	data map[string]any,
+) error {
+	result := r.db.WithContext(ctx).Model(&model.Application{}).Where("id = ?", id).Updates(data)
+	if result.Error != nil {
+		return result.Error
+	}
+
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+// 删除
+func (r *ApplicationRepository) DeleteByID(
+	ctx context.Context,
+	id int64,
+) error {
+	result := r.db.WithContext(ctx).Where("id = ?", id).Delete(&model.Application{})
+	if result.Error != nil {
+		return result.Error
+	}
+
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+
+	return nil
 }

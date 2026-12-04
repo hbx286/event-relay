@@ -29,6 +29,25 @@ func NewApplicationService(
 	}
 }
 
+// 查询应用
+func (s *ApplicationService) GetList(
+	ctx context.Context,
+	cursor *int64,
+	limit int,
+) ([]model.Application, bool, error) {
+	applications, err := s.repo.List(ctx, cursor, limit+1)
+
+	if err != nil {
+		return make([]model.Application, 0), false, err
+	}
+
+	if len(applications) > limit {
+		return applications[:limit], true, nil
+	}
+
+	return applications, false, nil
+}
+
 // 创建应用
 func (s *ApplicationService) Create(
 	ctx context.Context,
@@ -36,16 +55,35 @@ func (s *ApplicationService) Create(
 	description string,
 ) (*model.Application, string, error) {
 
-	// 1. 生成 API Key
+	_, err := s.repo.GetByName(ctx, name)
+
+	if err == nil {
+		return nil, "", &errs.BusinessError{
+			Code:    errs.CodeEntityExisted,
+			Message: "应用名已存在",
+		}
+	}
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, "", err
+	}
+
 	apiKey, err := generateAPIKey()
 	if err != nil {
 		return nil, "", err
 	}
 
-	// 2. 计算 API Key 哈希值
 	apiKeyHash := hashAPIKey(apiKey)
+	_, err = s.repo.GetByAPIKeyHash(ctx, apiKeyHash)
+	if err == nil {
+		return nil, "", &errs.BusinessError{
+			Code:    errs.CodeEntityExisted,
+			Message: "api key已存在",
+		}
+	}
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, "", err
+	}
 
-	// 3. 构建数据库实体
 	app := &model.Application{
 		Name:        name,
 		Description: description,
@@ -53,23 +91,10 @@ func (s *ApplicationService) Create(
 		Enabled:     true,
 	}
 
-	// 4. 调用 Repository 插入数据库
 	if err := s.repo.Create(ctx, app); err != nil {
-
-		// 唯一约束冲突
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			return nil, "", &errs.BusinessError{
-				Code:    10002,
-				Message: "应用名或API Key已存在",
-			}
-		}
-
-		// 其他数据库错误继续向上返回
 		return nil, "", fmt.Errorf("创建应用失败: %w", err)
 	}
 
-	// 5. 此时 app.ID 已经由 GORM 自动回填
-	// 返回应用对象及原始 API Key
 	return app, apiKey, nil
 }
 
@@ -84,7 +109,7 @@ func (s *ApplicationService) GetByID(
 	// 将数据库错误转换为业务错误
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, &errs.BusinessError{
-			Code:    10001,
+			Code:    errs.CodeEntityNotFound,
 			Message: "应用不存在",
 		}
 	}
@@ -94,6 +119,68 @@ func (s *ApplicationService) GetByID(
 	}
 
 	return app, nil
+}
+
+// 更新
+func (s *ApplicationService) UpdateByID(
+	ctx context.Context,
+	id int64,
+	data map[string]any,
+) error {
+	app, err := s.repo.GetByID(ctx, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return &errs.BusinessError{
+			Code:    errs.CodeEntityNotFound,
+			Message: "应用不存在",
+		}
+	}
+	if err != nil {
+		return err
+	}
+
+	if value, ok := data["name"].(string); ok && value != app.Name {
+		_, err := s.repo.GetByName(ctx, value)
+		// 应用存在
+		if err == nil {
+			return &errs.BusinessError{
+				Code:    errs.CodeEntityExisted,
+				Message: "应用名已存在",
+			}
+		}
+		// 非应用不存在
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+	}
+
+	err = s.repo.Update(ctx, id, data)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return &errs.BusinessError{
+			Code:    errs.CodeEntityNotFound,
+			Message: "应用不存在",
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("更新应用出错: %w", err)
+	}
+
+	return nil
+}
+
+// 删除
+func (s *ApplicationService) Delete(
+	ctx context.Context,
+	id int64,
+) error {
+	err := s.repo.DeleteByID(ctx, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return &errs.BusinessError{
+			Code:    errs.CodeEntityNotFound,
+			Message: "应用不存在",
+		}
+	}
+
+	return err
 }
 
 // 生成随机 API Key

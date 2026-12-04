@@ -27,6 +27,28 @@ components:
       required:
       - name
       type: object
+    dto.UpdateApplicationRequest:
+      properties:
+        description:
+          maxLength: 255
+          type: string
+        enabled:
+          type: boolean
+        name:
+          maxLength: 64
+          minLength: 2
+          type: string
+      type: object
+    response.CursorResponse-dto_ApplicationResponse:
+      properties:
+        has_more:
+          type: boolean
+        list:
+          items:
+            $ref: '#/components/schemas/dto.ApplicationResponse'
+          type: array
+          uniqueItems: false
+      type: object
     response.Response-any:
       properties:
         code:
@@ -59,15 +81,22 @@ info:
   version: "1.0"
 openapi: 3.1.0
 paths:
-  /api/v1/applications/{id}:
+  /api/v1/applications:
     get:
-      description: 根据应用 ID 获取应用详细信息
+      description: 获取应用列表
       parameters:
-      - description: 应用ID
-        in: path
-        name: id
-        required: true
+      - description: 分页游标
+        in: query
+        name: cursor
         schema:
+          type: integer
+      - description: 每页数量
+        in: query
+        name: limit
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
           type: integer
       responses:
         "200":
@@ -75,10 +104,10 @@ paths:
             application/json:
               schema:
                 oneOf:
-                - $ref: '#/components/schemas/response.Response-dto_ApplicationResponse'
+                - $ref: '#/components/schemas/response.CursorResponse-dto_ApplicationResponse'
                 - $ref: '#/components/schemas/response.Response-any'
           description: OK
-      summary: 获取应用详情
+      summary: 获取应用列表
       tags:
       - 应用管理
     post:
@@ -102,6 +131,84 @@ paths:
                 - $ref: '#/components/schemas/response.Response-any'
           description: OK
       summary: 创建应用
+      tags:
+      - 应用管理
+  /api/v1/applications/{id}:
+    delete:
+      description: 删除应用
+      parameters:
+      - description: 应用ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/response.Response-any'
+                - $ref: '#/components/schemas/response.Response-any'
+          description: OK
+      summary: 删除应用
+      tags:
+      - 应用管理
+    get:
+      description: 根据应用 ID 获取应用详细信息
+      parameters:
+      - description: 应用ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/response.Response-dto_ApplicationResponse'
+                - $ref: '#/components/schemas/response.Response-any'
+          description: OK
+      summary: 获取应用详情
+      tags:
+      - 应用管理
+    patch:
+      description: 更新应用
+      parameters:
+      - description: 应用ID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/dto.UpdateApplicationRequest'
+              description: 更新应用请求
+              summary: body
+        description: 更新应用请求
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/response.Response-any'
+                - $ref: '#/components/schemas/response.Response-any'
+          description: OK
+      summary: 更新应用
       tags:
       - 应用管理
   /health:

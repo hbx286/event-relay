@@ -21,7 +21,10 @@ func registerApplicationRoutes(
 	// 创建应用路由组
 	group := r.Group("/applications")
 
+	group.GET("", handler.Wrap(h.List))
 	group.POST("", handler.Wrap(h.Create))
 	group.GET("/:id", handler.Wrap(h.GetByID))
+	group.PATCH("/:id", handler.Wrap(h.Update))
+	group.DELETE("/:id", handler.Wrap(h.Delete))
 
 }
