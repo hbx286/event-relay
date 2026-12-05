@@ -210,7 +210,6 @@ func (h *ApplicationHandler) Update(c *gin.Context) error {
 // @Summary 删除应用
 // @Description 删除应用
 // @Tags 应用管理
-// @Accept json
 // @Produce json
 // @Param id path int true "应用ID"
 // @Success 200 {object} dto.Response[any]

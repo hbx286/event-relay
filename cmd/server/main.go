@@ -13,6 +13,10 @@ import (
 // @title Event Relay API
 // @version 1.0
 // @description 事件转发与投递管理平台
+// @securityDefinitions.apikey ApiKeyAuth
+// @in header
+// @name X-API-Key
+// @description 应用 API Key，用于应用身份认证
 func main() {
 	config, err := config.Load()
 	if err != nil {
