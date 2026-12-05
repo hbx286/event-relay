@@ -1,4 +1,4 @@
-package response
+package dto
 
 import "github.com/gin-gonic/gin"
 
@@ -14,7 +14,7 @@ type CursorResponse[T any] struct {
 }
 
 // 成功响应
-func Success[T any](c *gin.Context, status int, data T) {
+func SuccessResponse[T any](c *gin.Context, status int, data T) {
 	c.JSON(status, Response[T]{
 		Code:    0,
 		Message: "success",
@@ -23,7 +23,7 @@ func Success[T any](c *gin.Context, status int, data T) {
 }
 
 // 失败响应
-func Fail(c *gin.Context, status int, code int, message string) {
+func FailResponse(c *gin.Context, status int, code int, message string) {
 	c.JSON(status, Response[any]{
 		Code:    code,
 		Message: message,

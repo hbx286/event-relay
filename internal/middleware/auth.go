@@ -6,8 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/hbx286/event-relay/internal/dto"
 	"github.com/hbx286/event-relay/internal/errs"
-	"github.com/hbx286/event-relay/internal/response"
 	"github.com/hbx286/event-relay/internal/service"
 )
 
@@ -36,7 +36,7 @@ func APIKeyAuth(
 			case errors.Is(err, errs.ErrInvalidAPIKey):
 				c.Header("WWW-Authenticate", `ApiKey realm="event-relay"`)
 
-				response.Fail(
+				dto.FailResponse(
 					c,
 					http.StatusUnauthorized,
 					errs.CodeUnauthorized,
@@ -44,7 +44,7 @@ func APIKeyAuth(
 				)
 
 			case errors.Is(err, errs.ErrApplicationDisabled):
-				response.Fail(
+				dto.FailResponse(
 					c,
 					http.StatusForbidden,
 					errs.CodeForbidden,

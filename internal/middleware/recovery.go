@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/hbx286/event-relay/internal/response"
+	"github.com/hbx286/event-relay/internal/dto"
 )
 
 func RecoveryHandler() gin.HandlerFunc {
@@ -19,7 +19,7 @@ func RecoveryHandler() gin.HandlerFunc {
 		}
 
 		// 返回统一错误响应
-		response.Fail(
+		dto.FailResponse(
 			c,
 			http.StatusInternalServerError,
 			50000,

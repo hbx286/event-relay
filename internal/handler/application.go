@@ -9,7 +9,6 @@ import (
 	"github.com/hbx286/event-relay/internal/dto"
 	"github.com/hbx286/event-relay/internal/errs"
 	"github.com/hbx286/event-relay/internal/model"
-	"github.com/hbx286/event-relay/internal/response"
 	"github.com/hbx286/event-relay/internal/service"
 )
 
@@ -33,8 +32,8 @@ func NewApplicationHandler(
 // @Produce json
 // @Param cursor query int64 false "分页游标"
 // @Param limit query int false "每页数量" default(20) minimum(1) maximum(100)
-// @Success 200 {object} response.CursorResponse[dto.ApplicationResponse]
-// @Failure 200 {object} response.Response[any]
+// @Success 200 {object} dto.CursorResponse[dto.ApplicationResponse]
+// @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/applications [get]
 func (h *ApplicationHandler) List(c *gin.Context) error {
 	var req dto.CursorRequest[int64]
@@ -54,10 +53,10 @@ func (h *ApplicationHandler) List(c *gin.Context) error {
 		result[i] = toApplicationResponse(&value)
 	}
 
-	response.Success(
+	dto.SuccessResponse(
 		c,
 		http.StatusOK,
-		response.CursorResponse[dto.ApplicationResponse]{
+		dto.CursorResponse[dto.ApplicationResponse]{
 			List:    result,
 			HasMore: hasMore,
 		},
@@ -72,8 +71,8 @@ func (h *ApplicationHandler) List(c *gin.Context) error {
 // @Accept json
 // @Produce json
 // @Param body body dto.CreateApplicationRequest true "创建应用请求"
-// @Success 200 {object} response.Response[dto.ApplicationResponse]
-// @Failure 200 {object} response.Response[any]
+// @Success 200 {object} dto.Response[dto.ApplicationResponse]
+// @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/applications [post]
 func (h *ApplicationHandler) Create(c *gin.Context) error {
 	var req dto.CreateApplicationRequest
@@ -107,7 +106,7 @@ func (h *ApplicationHandler) Create(c *gin.Context) error {
 	c.Header("Cache-Control", "no-store")
 
 	// 4. 返回统一响应
-	response.Success(c, http.StatusOK, result)
+	dto.SuccessResponse(c, http.StatusOK, result)
 
 	return nil
 }
@@ -118,8 +117,8 @@ func (h *ApplicationHandler) Create(c *gin.Context) error {
 // @Tags 应用管理
 // @Produce json
 // @Param id path int true "应用ID"
-// @Success 200 {object} response.Response[dto.ApplicationResponse]
-// @Failure 200 {object} response.Response[any]
+// @Success 200 {object} dto.Response[dto.ApplicationResponse]
+// @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/applications/{id} [get]
 func (h *ApplicationHandler) GetByID(c *gin.Context) error {
 	// 1. 获取路径参数并转换为 10 进制, 按有符号 64 位整数的范围解析
@@ -141,7 +140,7 @@ func (h *ApplicationHandler) GetByID(c *gin.Context) error {
 	}
 
 	// 3. 返回响应
-	response.Success(
+	dto.SuccessResponse(
 		c,
 		http.StatusOK,
 		toApplicationResponse(app),
@@ -158,8 +157,8 @@ func (h *ApplicationHandler) GetByID(c *gin.Context) error {
 // @Produce json
 // @Param id path int true "应用ID"
 // @Param body body dto.UpdateApplicationRequest true "更新应用请求"
-// @Success 200 {object} response.Response[any]
-// @Failure 200 {object} response.Response[any]
+// @Success 200 {object} dto.Response[any]
+// @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/applications/{id} [patch]
 func (h *ApplicationHandler) Update(c *gin.Context) error {
 	var req dto.UpdateApplicationRequest
@@ -194,7 +193,7 @@ func (h *ApplicationHandler) Update(c *gin.Context) error {
 	}
 
 	if len(data) == 0 {
-		response.Success[any](c, http.StatusOK, nil)
+		dto.SuccessResponse[any](c, http.StatusOK, nil)
 		return nil
 	}
 
@@ -203,7 +202,7 @@ func (h *ApplicationHandler) Update(c *gin.Context) error {
 		return err
 	}
 
-	response.Success[any](c, http.StatusOK, nil)
+	dto.SuccessResponse[any](c, http.StatusOK, nil)
 	return nil
 }
 
@@ -214,8 +213,8 @@ func (h *ApplicationHandler) Update(c *gin.Context) error {
 // @Accept json
 // @Produce json
 // @Param id path int true "应用ID"
-// @Success 200 {object} response.Response[any]
-// @Failure 200 {object} response.Response[any]
+// @Success 200 {object} dto.Response[any]
+// @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/applications/{id} [delete]
 func (h *ApplicationHandler) Delete(c *gin.Context) error {
 	var req dto.IDRequest
@@ -232,7 +231,7 @@ func (h *ApplicationHandler) Delete(c *gin.Context) error {
 		return err
 	}
 
-	response.Success[any](c, http.StatusOK, nil)
+	dto.SuccessResponse[any](c, http.StatusOK, nil)
 	return nil
 }
 

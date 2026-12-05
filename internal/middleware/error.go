@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/hbx286/event-relay/internal/dto"
 	"github.com/hbx286/event-relay/internal/errs"
-	"github.com/hbx286/event-relay/internal/response"
 )
 
 func BusinessErrorHandler() gin.HandlerFunc {
@@ -33,7 +33,7 @@ func BusinessErrorHandler() gin.HandlerFunc {
 		var bizErr *errs.BusinessError
 
 		if errors.As(err, &bizErr) {
-			response.Fail(
+			dto.FailResponse(
 				c,
 				http.StatusOK,
 				bizErr.Code,
@@ -52,7 +52,7 @@ func BusinessErrorHandler() gin.HandlerFunc {
 		)
 
 		// 7. 未知错误统一返回 HTTP 500
-		response.Fail(
+		dto.FailResponse(
 			c,
 			http.StatusInternalServerError,
 			50000,
