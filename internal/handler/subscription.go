@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/hbx286/event-relay/internal/dto"
 	"github.com/hbx286/event-relay/internal/errs"
 	"github.com/hbx286/event-relay/internal/middleware"
@@ -28,12 +29,13 @@ func NewSubscriptionHandler(
 // @Description 获取订阅列表
 // @Tags 订阅管理
 // @Produce json
+// @Security ApiKeyAuth
 // @Param cursor query int64 false "分页游标"
 // @Param limit query int false "每页数量" default(20) minimum(1) maximum(100)
 // @Success 200 {object} dto.CursorResponse[dto.SubscriptionResponse]
 // @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/subscriptions [get]
-func (h *SubscriptionHandler) List(c *gin.Context) error {
+func (h *SubscriptionHandler) ListByApplicationID(c *gin.Context) error {
 	var req dto.CursorRequest[int64]
 
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -43,8 +45,17 @@ func (h *SubscriptionHandler) List(c *gin.Context) error {
 		}
 	}
 
-	subs, hasMore, err := h.service.List(
+	appID, ok := middleware.GetApplicationID(c)
+	if !ok || appID < 0 {
+		return &errs.BusinessError{
+			Code:    errs.CodeForbidden,
+			Message: "未携带授权参数, 中间件鉴权失败",
+		}
+	}
+
+	subs, hasMore, err := h.service.ListByApplicationID(
 		c.Request.Context(),
+		appID,
 		req.Cursor,
 		req.Limit,
 	)
@@ -68,58 +79,6 @@ func (h *SubscriptionHandler) List(c *gin.Context) error {
 	return nil
 }
 
-// 查询应用下的订阅
-// @Summary 获取应用下的订阅列表
-// @Description 获取应用下的订阅列表
-// @Tags 订阅管理
-// @Produce json
-// @Security ApiKeyAuth
-// @Param id path int64 true "应用ID"
-// @Param cursor query int64 false "分页游标"
-// @Param limit query int false "每页数量" default(20) minimum(1) maximum(100)
-// @Success 200 {object} dto.CursorResponse[dto.SubscriptionResponse]
-// @Failure 200 {object} dto.Response[any]
-// @Router /api/v1/applications/{id}/subscriptions [get]
-func (h *SubscriptionHandler) ListByApplicationID(c *gin.Context) error {
-	var path *dto.IDRequest
-	if err := c.ShouldBindUri(&path); err != nil {
-		return &errs.BusinessError{
-			Code:    errs.CodeRequestParamError,
-			Message: "请求参数错误",
-		}
-	}
-
-	var cursorReq *dto.CursorRequest[int64]
-	if err := c.ShouldBindQuery(&cursorReq); err != nil {
-		return &errs.BusinessError{
-			Code:    errs.CodeRequestParamError,
-			Message: "请求参数错误",
-		}
-	}
-	subs, hasMore, err := h.service.ListByApplicationID(
-		c.Request.Context(),
-		path.ID,
-		cursorReq.Cursor,
-		cursorReq.Limit,
-	)
-	if err != nil {
-		return err
-	}
-	result := make([]dto.SubscriptionResponse, len(subs))
-	for i, v := range subs {
-		result[i] = toSubscriptionResponse(&v)
-	}
-	dto.SuccessResponse(
-		c,
-		http.StatusOK,
-		dto.CursorResponse[dto.SubscriptionResponse]{
-			List:    result,
-			HasMore: hasMore,
-		},
-	)
-	return nil
-}
-
 // 查询订阅详情
 // @Summary 获取订阅详情
 // @Description 获取订阅详情
@@ -131,14 +90,22 @@ func (h *SubscriptionHandler) ListByApplicationID(c *gin.Context) error {
 // @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/subscriptions/{id} [get]
 func (h *SubscriptionHandler) GetByID(c *gin.Context) error {
-	var path *dto.IDRequest
+	var path dto.IDRequest
 	if err := c.ShouldBindUri(&path); err != nil {
 		return &errs.BusinessError{
 			Code:    errs.CodeRequestParamError,
 			Message: "请求参数错误",
 		}
 	}
-	appID, _ := middleware.GetApplicationID(c)
+
+	appID, ok := middleware.GetApplicationID(c)
+	if !ok || appID < 0 {
+		return &errs.BusinessError{
+			Code:    errs.CodeForbidden,
+			Message: "未携带授权参数, 中间件鉴权失败",
+		}
+	}
+
 	sub, err := h.service.GetByID(
 		c.Request.Context(),
 		path.ID,
@@ -167,7 +134,7 @@ func (h *SubscriptionHandler) GetByID(c *gin.Context) error {
 // @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/subscriptions [post]
 func (h *SubscriptionHandler) Create(c *gin.Context) error {
-	var req *dto.CreateSubscriptionRequest
+	var req dto.CreateSubscriptionRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
 		return &errs.BusinessError{
@@ -175,17 +142,15 @@ func (h *SubscriptionHandler) Create(c *gin.Context) error {
 			Message: "请求参数错误",
 		}
 	}
-	appID, _ := c.Get(middleware.ApplicationIDKey)
-	data := make(map[string]any)
-	data["name"] = req.Name
-	data["event_type"] = req.EventType
-	data["endpoint"] = req.Endpoint
-	data["enabled"] = req.Enabled
-	data["timeout_ms"] = req.TimeoutMS
-	data["max_attempts"] = req.MaxAttempts
-	data["application_id"] = appID
+	appID, ok := middleware.GetApplicationID(c)
+	if !ok || appID < 0 {
+		return &errs.BusinessError{
+			Code:    errs.CodeForbidden,
+			Message: "未携带授权参数, 中间件鉴权失败",
+		}
+	}
 
-	sub, err := h.service.Create(c.Request.Context(), data)
+	sub, err := h.service.Create(c.Request.Context(), appID, req)
 	if err != nil {
 		return err
 	}
@@ -210,7 +175,7 @@ func (h *SubscriptionHandler) Create(c *gin.Context) error {
 // @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/subscriptions/{id} [patch]
 func (h *SubscriptionHandler) Update(c *gin.Context) error {
-	var path *dto.IDRequest
+	var path dto.IDRequest
 	if err := c.ShouldBindUri(&path); err != nil {
 		return &errs.BusinessError{
 			Code:    errs.CodeRequestParamError,
@@ -218,7 +183,7 @@ func (h *SubscriptionHandler) Update(c *gin.Context) error {
 		}
 	}
 
-	var req *dto.UpdateSubscriptionRequest
+	var req dto.UpdateSubscriptionRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
 		return &errs.BusinessError{
@@ -229,25 +194,31 @@ func (h *SubscriptionHandler) Update(c *gin.Context) error {
 
 	data := make(map[string]any)
 	if req.Name != nil {
-		data["name"] = req.Name
+		data["name"] = *req.Name
 	}
 	if req.EventType != nil {
-		data["event_type"] = req.EventType
+		data["event_type"] = *req.EventType
 	}
 	if req.Endpoint != nil {
-		data["endpoint"] = req.Endpoint
+		data["endpoint"] = *req.Endpoint
 	}
 	if req.Enabled != nil {
-		data["enabled"] = req.Enabled
+		data["enabled"] = *req.Enabled
 	}
 	if req.TimeoutMS != nil {
-		data["timeout_ms"] = req.TimeoutMS
+		data["timeout_ms"] = *req.TimeoutMS
 	}
 	if req.MaxAttempts != nil {
-		data["max_attempts"] = req.MaxAttempts
+		data["max_attempts"] = *req.MaxAttempts
 	}
 
-	appID, _ := middleware.GetApplicationID(c)
+	appID, ok := middleware.GetApplicationID(c)
+	if !ok || appID < 0 {
+		return &errs.BusinessError{
+			Code:    errs.CodeForbidden,
+			Message: "未携带授权参数, 中间件鉴权失败",
+		}
+	}
 	err := h.service.Update(c.Request.Context(), path.ID, appID, data)
 	if err != nil {
 		return err
@@ -267,7 +238,7 @@ func (h *SubscriptionHandler) Update(c *gin.Context) error {
 // @Failure 200 {object} dto.Response[any]
 // @Router /api/v1/subscriptions/{id} [delete]
 func (h *SubscriptionHandler) Delete(c *gin.Context) error {
-	var req *dto.IDRequest
+	var req dto.IDRequest
 
 	if err := c.ShouldBindUri(&req); err != nil {
 		return &errs.BusinessError{
@@ -275,7 +246,13 @@ func (h *SubscriptionHandler) Delete(c *gin.Context) error {
 			Message: "请求参数错误",
 		}
 	}
-	appID, _ := middleware.GetApplicationID(c)
+	appID, ok := middleware.GetApplicationID(c)
+	if !ok || appID < 0 {
+		return &errs.BusinessError{
+			Code:    errs.CodeForbidden,
+			Message: "未携带授权参数, 中间件鉴权失败",
+		}
+	}
 	err := h.service.Delete(c.Request.Context(), req.ID, appID)
 	if err != nil {
 		return err

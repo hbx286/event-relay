@@ -21,14 +21,13 @@ func registerSubscriptionRoutes(
 	appSvc := service.NewApplicationService(appRepo)
 	h := handler.NewSubscriptionHandler(svc)
 
-	r.GET("/subscriptions", handler.Wrap(h.List))
-	group := r.Group("", middleware.APIKeyAuth(appSvc))
+	group := r.Group("/subscriptions", middleware.APIKeyAuth(appSvc))
 	{
-		group.GET("/applications/:id/subscriptions", handler.Wrap(h.ListByApplicationID))
-		group.POST("/subscriptions", handler.Wrap(h.Create))
-		group.GET("/subscriptions/:id", handler.Wrap(h.GetByID))
-		group.PATCH("/subscriptions/:id", handler.Wrap(h.Update))
-		group.DELETE("/subscriptions/:id", handler.Wrap(h.Delete))
+		group.GET("", handler.Wrap(h.ListByApplicationID))
+		group.POST("", handler.Wrap(h.Create))
+		group.GET("/:id", handler.Wrap(h.GetByID))
+		group.PATCH("/:id", handler.Wrap(h.Update))
+		group.DELETE("/:id", handler.Wrap(h.Delete))
 	}
 
 }

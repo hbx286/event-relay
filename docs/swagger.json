@@ -47,6 +47,7 @@
                         "type": "boolean"
                     },
                     "endpoint": {
+                        "maxLength": 2048,
                         "type": "string"
                     },
                     "event_type": {
@@ -55,6 +56,7 @@
                         "type": "string"
                     },
                     "max_attempts": {
+                        "maximum": 10,
                         "minimum": 1,
                         "type": "integer"
                     },
@@ -64,7 +66,8 @@
                         "type": "string"
                     },
                     "timeout_ms": {
-                        "minimum": 1,
+                        "maximum": 30000,
+                        "minimum": 100,
                         "type": "integer"
                     }
                 },
@@ -203,6 +206,7 @@
                         "type": "boolean"
                     },
                     "endpoint": {
+                        "maxLength": 2048,
                         "type": "string"
                     },
                     "event_type": {
@@ -211,6 +215,7 @@
                         "type": "string"
                     },
                     "max_attempts": {
+                        "maximum": 10,
                         "minimum": 1,
                         "type": "integer"
                     },
@@ -220,7 +225,8 @@
                         "type": "string"
                     },
                     "timeout_ms": {
-                        "minimum": 1,
+                        "maximum": 30000,
+                        "minimum": 100,
                         "type": "integer"
                     }
                 },
@@ -521,14 +527,9 @@
                         "description": "OK"
                     }
                 },
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
                 "summary": "获取应用下的订阅列表",
                 "tags": [
-                    "订阅管理"
+                    "应用管理"
                 ]
             }
         },
@@ -575,6 +576,11 @@
                         "description": "OK"
                     }
                 },
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
                 "summary": "获取订阅列表",
                 "tags": [
                     "订阅管理"

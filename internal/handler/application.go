@@ -234,6 +234,57 @@ func (h *ApplicationHandler) Delete(c *gin.Context) error {
 	return nil
 }
 
+// 查询应用下的订阅
+// @Summary 获取应用下的订阅列表
+// @Description 获取应用下的订阅列表
+// @Tags 应用管理
+// @Produce json
+// @Param id path int64 true "应用ID"
+// @Param cursor query int64 false "分页游标"
+// @Param limit query int false "每页数量" default(20) minimum(1) maximum(100)
+// @Success 200 {object} dto.CursorResponse[dto.SubscriptionResponse]
+// @Failure 200 {object} dto.Response[any]
+// @Router /api/v1/applications/{id}/subscriptions [get]
+func (h *SubscriptionHandler) ListSubscription(c *gin.Context) error {
+	var path dto.IDRequest
+	if err := c.ShouldBindUri(&path); err != nil {
+		return &errs.BusinessError{
+			Code:    errs.CodeRequestParamError,
+			Message: "请求参数错误",
+		}
+	}
+
+	var cursorReq dto.CursorRequest[int64]
+	if err := c.ShouldBindQuery(&cursorReq); err != nil {
+		return &errs.BusinessError{
+			Code:    errs.CodeRequestParamError,
+			Message: "请求参数错误",
+		}
+	}
+	subs, hasMore, err := h.service.ListByApplicationID(
+		c.Request.Context(),
+		path.ID,
+		cursorReq.Cursor,
+		cursorReq.Limit,
+	)
+	if err != nil {
+		return err
+	}
+	result := make([]dto.SubscriptionResponse, len(subs))
+	for i, v := range subs {
+		result[i] = toSubscriptionResponse(&v)
+	}
+	dto.SuccessResponse(
+		c,
+		http.StatusOK,
+		dto.CursorResponse[dto.SubscriptionResponse]{
+			List:    result,
+			HasMore: hasMore,
+		},
+	)
+	return nil
+}
+
 // 将数据库实体转换为响应 DTO
 func toApplicationResponse(
 	app *model.Application,

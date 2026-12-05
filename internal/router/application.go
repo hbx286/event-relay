@@ -27,4 +27,9 @@ func registerApplicationRoutes(
 	group.PATCH("/:id", handler.Wrap(h.Update))
 	group.DELETE("/:id", handler.Wrap(h.Delete))
 
+	subRepo := repository.NewSubscriptionRepository(db)
+	subSvc := service.NewSubscriptionService(subRepo, repo)
+	subHandler := handler.NewSubscriptionHandler(subSvc)
+	group.GET("/:id/subscription", handler.Wrap(subHandler.ListSubscription))
+
 }

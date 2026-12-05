@@ -32,12 +32,14 @@ components:
         enabled:
           type: boolean
         endpoint:
+          maxLength: 2048
           type: string
         event_type:
           maxLength: 128
           minLength: 1
           type: string
         max_attempts:
+          maximum: 10
           minimum: 1
           type: integer
         name:
@@ -45,7 +47,8 @@ components:
           minLength: 2
           type: string
         timeout_ms:
-          minimum: 1
+          maximum: 30000
+          minimum: 100
           type: integer
       required:
       - enabled
@@ -139,12 +142,14 @@ components:
         enabled:
           type: boolean
         endpoint:
+          maxLength: 2048
           type: string
         event_type:
           maxLength: 128
           minLength: 1
           type: string
         max_attempts:
+          maximum: 10
           minimum: 1
           type: integer
         name:
@@ -152,7 +157,8 @@ components:
           minLength: 2
           type: string
         timeout_ms:
-          minimum: 1
+          maximum: 30000
+          minimum: 100
           type: integer
       type: object
     router.ProbeResponse:
@@ -333,11 +339,9 @@ paths:
                 - $ref: '#/components/schemas/dto.CursorResponse-dto_SubscriptionResponse'
                 - $ref: '#/components/schemas/dto.Response-any'
           description: OK
-      security:
-      - ApiKeyAuth: []
       summary: 获取应用下的订阅列表
       tags:
-      - 订阅管理
+      - 应用管理
   /api/v1/subscriptions:
     get:
       description: 获取订阅列表
@@ -364,6 +368,8 @@ paths:
                 - $ref: '#/components/schemas/dto.CursorResponse-dto_SubscriptionResponse'
                 - $ref: '#/components/schemas/dto.Response-any'
           description: OK
+      security:
+      - ApiKeyAuth: []
       summary: 获取订阅列表
       tags:
       - 订阅管理

@@ -7,6 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/hbx286/event-relay/internal/dto"
 	"github.com/hbx286/event-relay/internal/errs"
 	"github.com/hbx286/event-relay/internal/model"
 	"github.com/hbx286/event-relay/internal/repository"
@@ -85,30 +86,31 @@ func (s *SubscriptionService) GetByID(
 // 创建订阅
 func (s *SubscriptionService) Create(
 	ctx context.Context,
-	data map[string]any,
+	appID int64,
+	data dto.CreateSubscriptionRequest,
 ) (*model.Subscription, error) {
-	if appID, ok := data["application_id"].(int64); ok {
-		_, err := s.appRepo.GetByID(ctx, appID)
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, &errs.BusinessError{
-				Code:    errs.CodeEntityNotFound,
-				Message: "订阅关联的应用不存在",
-			}
-		}
-		if err != nil {
-			return nil, err
+
+	_, err := s.appRepo.GetByID(ctx, appID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, &errs.BusinessError{
+			Code:    errs.CodeEntityNotFound,
+			Message: "订阅关联的应用不存在",
 		}
 	}
+	if err != nil {
+		return nil, err
+	}
+
 	sub := &model.Subscription{
-		ApplicationID: data["application_id"].(int64),
-		Name:          data["name"].(string),
-		EventType:     data["event_type"].(string),
-		Endpoint:      data["endpoint"].(string),
-		Enabled:       data["enabled"].(bool),
-		TimeoutMS:     data["timeout_ms"].(int32),
-		MaxAttempts:   data["max_attempts"].(int32),
+		ApplicationID: appID,
+		Name:          data.Name,
+		EventType:     data.EventType,
+		Endpoint:      data.Endpoint,
+		Enabled:       *data.Enabled,
+		TimeoutMS:     data.TimeoutMS,
+		MaxAttempts:   data.MaxAttempts,
 	}
-	err := s.repo.Create(ctx, sub)
+	err = s.repo.Create(ctx, sub)
 	if err != nil {
 		return nil, err
 	}

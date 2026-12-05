@@ -58,7 +58,7 @@ func (r *SubscriptionRepository) GetByID(
 ) (*model.Subscription, error) {
 	var sub model.Subscription
 
-	err := r.db.WithContext(ctx).Where("id = ?", id).Find(&sub).Error
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&sub).Error
 
 	if err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func (r *SubscriptionRepository) Delete(
 	ctx context.Context,
 	id int64,
 ) error {
-	result := r.db.WithContext(ctx).Model(&model.Subscription{}).Delete("id = ?", id)
+	result := r.db.WithContext(ctx).Where("id = ?", id).Delete(&model.Subscription{})
 	if result.Error != nil {
 		return result.Error
 	}
