@@ -30,6 +30,6 @@ func registerApplicationRoutes(
 	subRepo := repository.NewSubscriptionRepository(db)
 	subSvc := service.NewSubscriptionService(subRepo, repo)
 	subHandler := handler.NewSubscriptionHandler(subSvc)
-	group.GET("/:id/subscription", handler.Wrap(subHandler.ListSubscription))
+	group.GET("/:id/subscriptions", handler.Wrap(subHandler.ListSubscription))
 
 }
