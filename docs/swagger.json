@@ -111,6 +111,36 @@
                 },
                 "type": "object"
             },
+            "dto.PublishEventRequest": {
+                "properties": {
+                    "data": {
+                        "type": "object"
+                    },
+                    "event_id": {
+                        "maxLength": 128,
+                        "type": "string"
+                    },
+                    "type": {
+                        "maxLength": 128,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "data"
+                ],
+                "type": "object"
+            },
+            "dto.PublishEventResponse": {
+                "properties": {
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "dto.Response-any": {
                 "properties": {
                     "code": {
@@ -130,6 +160,20 @@
                     },
                     "data": {
                         "$ref": "#/components/schemas/dto.ApplicationResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "dto.Response-dto_PublishEventResponse": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/dto.PublishEventResponse"
                     },
                     "message": {
                         "type": "string"
@@ -530,6 +574,55 @@
                 "summary": "获取应用下的订阅列表",
                 "tags": [
                     "应用管理"
+                ]
+            }
+        },
+        "/api/v1/events": {
+            "post": {
+                "description": "发布事件",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/dto.PublishEventRequest",
+                                "summary": "body",
+                                "description": "发布事件请求"
+                            }
+                        }
+                    },
+                    "description": "发布事件请求",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/dto.Response-any"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/dto.Response-dto_PublishEventResponse"
+                                }
+                            }
+                        },
+                        "description": "Accepted"
+                    }
+                },
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "summary": "发布事件",
+                "tags": [
+                    "事件管理"
                 ]
             }
         },

@@ -33,9 +33,27 @@ func BusinessErrorHandler() gin.HandlerFunc {
 		var bizErr *errs.BusinessError
 
 		if errors.As(err, &bizErr) {
+			// 默认返回 HTTP 200
+			status := http.StatusOK
+
+			// 根据业务错误码映射 HTTP 状态码
+			switch bizErr.Code {
+			case errs.CodeRequestBodyTooLarge:
+				status = http.StatusRequestEntityTooLarge
+
+			case errs.CodeRequestParamError:
+				status = http.StatusBadRequest
+
+			case errs.CodeForbidden:
+				status = http.StatusForbidden
+
+			case errs.CodeUnauthorized:
+				status = http.StatusUnauthorized
+			}
+
 			dto.FailResponse(
 				c,
-				http.StatusOK,
+				status,
 				bizErr.Code,
 				bizErr.Message,
 			)

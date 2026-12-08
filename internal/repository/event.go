@@ -1,0 +1,85 @@
+package repository
+
+import (
+	"context"
+
+	"gorm.io/datatypes"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"github.com/hbx286/event-relay/internal/model"
+)
+
+type EventRepository struct {
+	db *gorm.DB
+}
+
+func NewEventRepository(db *gorm.DB) *EventRepository {
+	return &EventRepository{
+		db: db,
+	}
+}
+
+// 创建事件，如果事件已存在则跳过插入
+func (r *EventRepository) Create(
+    ctx context.Context,
+    event *model.Event,
+) (bool, error) {
+    result := r.db.WithContext(ctx).
+        Clauses(clause.OnConflict{
+            Columns: []clause.Column{
+                {Name: "application_id"},
+                {Name: "external_event_id"},
+            },
+            DoNothing: true,
+        }).
+        Create(event)
+
+    if result.Error != nil {
+        return false, result.Error
+    }
+
+    return result.RowsAffected > 0, nil
+}
+
+func (r *EventRepository) GetByExternalID(
+	ctx context.Context,
+	applicationID int64,
+	externalID string,
+) (*model.Event, error) {
+	var event model.Event
+
+	err := r.db.WithContext(ctx).
+		Where("application_id = ? and external_id = ?", applicationID, externalID).
+		First(&event).
+		Error
+	
+	if err != nil {
+		return nil, err
+	}
+
+	return &event, nil
+}
+
+
+func (r *EventRepository) IsSameContent(
+	ctx context.Context,
+	eventID int64,
+    eventType string,
+    payload datatypes.JSON,
+) (bool, error) {
+	var count int64
+
+    err := r.db.WithContext(ctx).
+        Model(&model.Event{}).
+        Where("id = ?", eventID).
+        Where("external_event_id = ?", eventType).
+        Where("payload = CAST(? AS jsonb)", string(payload)).
+        Count(&count).Error
+
+    if err != nil {
+        return false, err
+    }
+
+    return count > 0, nil
+}

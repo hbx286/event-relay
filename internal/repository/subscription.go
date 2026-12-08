@@ -106,3 +106,20 @@ func (r *SubscriptionRepository) Delete(
 	}
 	return nil
 }
+
+// 根据 应用ID 和 事件类型 查询已启用订阅
+func (r *SubscriptionRepository) ListByApplicationIDAndEventType(
+	ctx context.Context,
+	applicationID int64,
+	eventType string,
+) ([]model.Subscription, error) {
+	var subscriptions []model.Subscription
+
+	err := r.db.WithContext(ctx).
+		Where("application_id = ?", applicationID).
+		Where("event_type = ?", eventType).
+		Where("enabled = ?", true).
+		Find(&subscriptions).Error
+
+	return subscriptions, err
+}

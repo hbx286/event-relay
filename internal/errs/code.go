@@ -14,4 +14,7 @@ const (
 	// 鉴权
 	CodeUnauthorized int = 40100
 	CodeForbidden    int = 40300
+
+	// 请求体过大
+	CodeRequestBodyTooLarge int = 41300
 )
