@@ -2,27 +2,37 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/hbx286/event-relay/internal/model"
 	"github.com/hbx286/event-relay/internal/repository"
+	"github.com/hbx286/event-relay/internal/webhook"
 )
 
 type DeliveryWorker struct {
-	repo      *repository.DeliveryRepository
-	interval  time.Duration
-	batchSize int
+	repo          *repository.DeliveryRepository
+	eventRepo     *repository.EventRepository
+	webhookClient *webhook.WebhookClient
+	interval      time.Duration
+	batchSize     int
 }
 
 func NewDeliveryWorker(
 	repo *repository.DeliveryRepository,
+	eventRepo *repository.EventRepository,
+	webhookClient *webhook.WebhookClient,
 	interval time.Duration,
 	batchSize int,
 ) *DeliveryWorker {
 	return &DeliveryWorker{
-		repo:      repo,
-		interval:  interval,
-		batchSize: batchSize,
+		repo:          repo,
+		eventRepo:     eventRepo,
+		webhookClient: webhookClient,
+		interval:      interval,
+		batchSize:     batchSize,
 	}
 }
 
@@ -90,6 +100,239 @@ func (w *DeliveryWorker) scan(ctx context.Context) {
 			slog.Int64("delivery_id", delivery.ID),
 			slog.Int64("event_id", delivery.EventID),
 			slog.Int64("subscription_id", delivery.SubscriptionID),
+		)
+
+		w.process(ctx, delivery)
+	}
+}
+
+// 处理单个投递任务
+func (w *DeliveryWorker) process(
+	ctx context.Context,
+	delivery model.Delivery,
+) {
+	// 检查 Context 是否已经取消
+	// 如果已取消，直接返回
+	if ctx.Err() != nil {
+		slog.DebugContext(
+			ctx,
+			"context 已取消，停止扫描任务",
+			"reason", ctx.Err(),
+		)
+		return
+	}
+
+	// 调用 DeliveryRepository.Claim 领取任务
+	processing, err := w.repo.Claim(ctx, delivery.ID)
+
+	// 如果领取过程出现错误
+	// 使用 slog 记录错误并返回
+	if err != nil {
+		slog.ErrorContext(
+			ctx,
+			"处理投递任务出错",
+			"error", err,
+		)
+		return
+	}
+
+	// 如果领取失败，直接返回
+	if !processing {
+		return
+	}
+	// 领取任务时间
+	startedAt := time.Now()
+
+	// 根据 delivery.EventID 查询原始事件
+	event, err := w.eventRepo.GetByID(ctx, delivery.EventID)
+
+	if err != nil {
+		slog.ErrorContext(
+			ctx,
+			"处理投递任务出错",
+			"error", err,
+		)
+		// 更新任务失败状态
+		w.finish(
+			ctx,
+			delivery,
+			startedAt,
+			nil,
+			err,
+		)
+
+		return
+	}
+
+	// 构造 webhook.Payload
+	payload := &webhook.Payload{
+		EventID:   event.ExternalEventID,
+		EventType: event.EventType,
+		Data:      json.RawMessage(event.Payload),
+	}
+
+	// 使用 json.Marshal 将 Payload 序列化为 []byte
+	p, err := json.Marshal(payload)
+	// 如果序列化失败
+	if err != nil {
+		slog.ErrorContext(
+			ctx,
+			"序列化失败",
+			"error", err,
+		)
+		// 更新任务失败状态
+		w.finish(
+			ctx,
+			delivery,
+			startedAt,
+			nil,
+			err,
+		)
+		return
+	}
+
+	// 将 delivery.TimeoutMS 转换为 time.Duration
+	timeout := time.Duration(delivery.TimeoutMS) * time.Millisecond
+
+	// 调用 WebhookClient.Send 发送请求
+	result, err := w.webhookClient.Send(
+		ctx, delivery.Endpoint, p, timeout,
+	)
+
+	// 如果请求出现错误
+	// 记录 delivery_id、请求耗时和错误信息
+	if err != nil {
+		slog.InfoContext(
+			ctx,
+			"请求webhook失败",
+			slog.Int64("delivery_id", delivery.ID),
+			slog.Int64("duration_ms", result.Duration.Milliseconds()),
+			"error", err,
+		)
+
+		// 保存失败结果
+		w.finish(
+			ctx,
+			delivery,
+			startedAt,
+			result,
+			err,
+		)
+		return
+	}
+
+	// 判断 result.IsSuccess()
+	if !result.IsSuccess() {
+		slog.InfoContext(
+			ctx,
+			"投递失败",
+			slog.Int64("delivery_id", delivery.ID),
+			slog.Int64("duration_ms", result.Duration.Milliseconds()),
+			slog.Int("http_status", result.StatusCode),
+		)
+		w.finish(
+			ctx,
+			delivery,
+			startedAt,
+			result,
+			err,
+		)
+		return
+	}
+
+	slog.InfoContext(
+		ctx,
+		"投递成功",
+		slog.Int64("delivery_id", delivery.ID),
+		slog.Int64("duration_ms", result.Duration.Milliseconds()),
+		slog.Int("http_status", result.StatusCode),
+	)
+
+	w.finish(
+		ctx,
+		delivery,
+		startedAt,
+		result,
+		nil,
+	)
+}
+
+// 保存投递任务的最终执行结果
+func (w *DeliveryWorker) finish(
+	ctx context.Context,
+	delivery model.Delivery,
+	startedAt time.Time,
+	result *webhook.DeliveryResult,
+	cause error,
+) {
+	// 定义最终 DeliveryStatus
+	// 默认设置为 DeliveryFailed
+	status := model.DeliveryFailed
+	// 获取当前时间，作为任务结束时间
+	now := time.Now()
+
+	// 初始化 DeliveryAttempt
+	attempt := &model.DeliveryAttempt{
+		DeliveryID: delivery.ID,
+		AttemptNo:  delivery.AttemptCount + 1,
+		Status:     model.AttemptFailed,
+		StartedAt:  startedAt,
+		FinishedAt: &now,
+	}
+
+	// 判断 result 是否为 nil
+	// 如果不为 nil：
+	// 保存 DurationMS
+	// 如果 StatusCode 大于 0，保存 HTTPStatus
+	if result != nil {
+		durationMS := result.Duration.Milliseconds()
+		attempt.DurationMS = &durationMS
+
+		if result.StatusCode > 0 {
+			httpStatus := int32(result.StatusCode)
+			attempt.HTTPStatus = &httpStatus
+		}
+	}
+
+	// 判断 cause 是否为 nil
+	// 如果不为 nil，保存错误信息
+	if cause != nil {
+		message := cause.Error()
+		attempt.ErrorMessage = &message
+	}
+
+	// 判断投递是否成功
+	if cause == nil && result != nil && result.IsSuccess() {
+		status = model.DeliverySuccess
+		attempt.Status = model.AttemptSuccess
+	}
+
+	// 如果没有请求异常，但是 HTTP 状态码不是 2xx
+	// 保存对应的 HTTP 错误描述
+	if cause == nil && result != nil && !result.IsSuccess() {
+		message := fmt.Sprintf("HTTP %d", result.StatusCode)
+		attempt.ErrorMessage = &message
+	}
+
+	// 创建用于结果持久化的 Context
+	// 避免原 Worker Context 取消后无法保存执行结果
+	saveCtx, cancel := context.WithTimeout(
+		context.WithoutCancel(ctx),
+		3*time.Second,
+	)
+	defer cancel()
+
+	// 调用 DeliveryRepository.Finish 保存结果
+	err := w.repo.Finish(saveCtx, status, attempt)
+
+	// 如果持久化失败，使用 slog 记录错误
+	if err != nil {
+		slog.ErrorContext(
+			saveCtx,
+			"保存投递结果失败",
+			"delivery_id", delivery.ID,
+			"attempt_no", attempt.AttemptNo,
+			"error", err,
 		)
 	}
 }

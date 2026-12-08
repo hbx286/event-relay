@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -51,4 +52,57 @@ func (r *DeliveryRepository) ListPending(
 	}
 
 	return deliveries, nil
+}
+
+// 领取待投递任务
+func (r *DeliveryRepository) Claim(
+	ctx context.Context,
+	id int64,
+) (bool, error) {
+	now := time.Now()
+	result := r.db.WithContext(ctx).
+		Model(&model.Delivery{}).
+		Where("id = ?", id).
+		Where("status = ?", model.DeliveryPending).
+		Where("next_attempt_at <= ?", now).
+		Update("status", model.DeliveryProcessing)
+	if result.Error != nil {
+		return false, result.Error
+	}
+
+	return result.RowsAffected > 0, nil
+}
+
+// 完成投递任务，同时保存投递执行记录
+func (r *DeliveryRepository) Finish(
+	ctx context.Context,
+	status model.DeliveryStatus,
+	attempt *model.DeliveryAttempt,
+) error {
+	// 开启事务
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 使用 tx 更新 Delivery
+		deliveryResult := tx.Model(&model.Delivery{}).
+			Where("id = ?", attempt.DeliveryID).
+			Where("status = ?", model.DeliveryProcessing).
+			Where("attempt_count = ?", attempt.AttemptNo-1).
+			Updates(map[string]any{
+				"status":        status,
+				"attempt_count": gorm.Expr("attempt_count + ?", 1),
+			})
+		if deliveryResult.Error != nil {
+			return deliveryResult.Error
+		}
+		if deliveryResult.RowsAffected != 1 {
+			return fmt.Errorf(
+				"投递任务状态或尝试次数不匹配: delivery_id=%d, attempt_no=%d",
+				attempt.DeliveryID,
+				attempt.AttemptNo,
+			)
+		}
+
+		// 保存 DeliveryAttempt
+		return tx.Create(attempt).Error
+	},
+	)
 }

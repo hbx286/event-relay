@@ -14,6 +14,22 @@ type EventRepository struct {
 	db *gorm.DB
 }
 
+func (r *EventRepository) GetByID(
+	ctx context.Context,
+	id int64,
+) (*model.Event, error) {
+	var event model.Event
+
+	err := r.db.WithContext(ctx).
+		Where("id = ?", id).
+		First(&event).
+		Error
+	if err != nil {
+		return nil, err
+	}
+	return &event, nil
+}
+
 func NewEventRepository(db *gorm.DB) *EventRepository {
 	return &EventRepository{
 		db: db,

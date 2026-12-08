@@ -12,6 +12,7 @@ import (
 	"github.com/hbx286/event-relay/internal/database"
 	"github.com/hbx286/event-relay/internal/logger"
 	"github.com/hbx286/event-relay/internal/repository"
+	"github.com/hbx286/event-relay/internal/webhook"
 	"github.com/hbx286/event-relay/internal/worker"
 )
 
@@ -38,11 +39,17 @@ func main() {
 	)
 	defer stop()
 
+	allowedEndpoints := []string{}
+
 	repo := repository.NewDeliveryRepository(db)
+	eventRepo := repository.NewEventRepository(db)
+	client := webhook.NewWebhookClient(allowedEndpoints)
 
 	// 初始化 DeliveryWorker, 扫描间隔: 3 秒, 每批数量: 100
 	deliveryWorker := worker.NewDeliveryWorker(
 		repo,
+		eventRepo,
+		client,
 		3*time.Second,
 		100,
 	)
