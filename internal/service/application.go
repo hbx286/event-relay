@@ -63,7 +63,7 @@ func (s *ApplicationService) Create(
 			Message: "应用名已存在",
 		}
 	}
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, "", err
 	}
 
@@ -80,7 +80,7 @@ func (s *ApplicationService) Create(
 			Message: "api key已存在",
 		}
 	}
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, "", err
 	}
 

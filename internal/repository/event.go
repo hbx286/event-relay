@@ -22,24 +22,24 @@ func NewEventRepository(db *gorm.DB) *EventRepository {
 
 // 创建事件，如果事件已存在则跳过插入
 func (r *EventRepository) Create(
-    ctx context.Context,
-    event *model.Event,
+	ctx context.Context,
+	event *model.Event,
 ) (bool, error) {
-    result := r.db.WithContext(ctx).
-        Clauses(clause.OnConflict{
-            Columns: []clause.Column{
-                {Name: "application_id"},
-                {Name: "external_event_id"},
-            },
-            DoNothing: true,
-        }).
-        Create(event)
+	result := r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{
+			Columns: []clause.Column{
+				{Name: "application_id"},
+				{Name: "external_event_id"},
+			},
+			DoNothing: true,
+		}).
+		Create(event)
 
-    if result.Error != nil {
-        return false, result.Error
-    }
+	if result.Error != nil {
+		return false, result.Error
+	}
 
-    return result.RowsAffected > 0, nil
+	return result.RowsAffected > 0, nil
 }
 
 func (r *EventRepository) GetByExternalID(
@@ -53,7 +53,7 @@ func (r *EventRepository) GetByExternalID(
 		Where("application_id = ? and external_id = ?", applicationID, externalID).
 		First(&event).
 		Error
-	
+
 	if err != nil {
 		return nil, err
 	}
@@ -61,25 +61,24 @@ func (r *EventRepository) GetByExternalID(
 	return &event, nil
 }
 
-
 func (r *EventRepository) IsSameContent(
 	ctx context.Context,
 	eventID int64,
-    eventType string,
-    payload datatypes.JSON,
+	eventType string,
+	payload datatypes.JSON,
 ) (bool, error) {
 	var count int64
 
-    err := r.db.WithContext(ctx).
-        Model(&model.Event{}).
-        Where("id = ?", eventID).
-        Where("external_event_id = ?", eventType).
-        Where("payload = CAST(? AS jsonb)", string(payload)).
-        Count(&count).Error
+	err := r.db.WithContext(ctx).
+		Model(&model.Event{}).
+		Where("id = ?", eventID).
+		Where("external_event_id = ?", eventType).
+		Where("payload = CAST(? AS jsonb)", string(payload)).
+		Count(&count).Error
 
-    if err != nil {
-        return false, err
-    }
+	if err != nil {
+		return false, err
+	}
 
-    return count > 0, nil
+	return count > 0, nil
 }
