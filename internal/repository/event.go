@@ -66,7 +66,7 @@ func (r *EventRepository) GetByExternalID(
 	var event model.Event
 
 	err := r.db.WithContext(ctx).
-		Where("application_id = ? and external_id = ?", applicationID, externalID).
+		Where("application_id = ? and external_event_id = ?", applicationID, externalID).
 		First(&event).
 		Error
 
@@ -88,7 +88,7 @@ func (r *EventRepository) IsSameContent(
 	err := r.db.WithContext(ctx).
 		Model(&model.Event{}).
 		Where("id = ?", eventID).
-		Where("external_event_id = ?", eventType).
+		Where("event_type = ?", eventType).
 		Where("payload = CAST(? AS jsonb)", string(payload)).
 		Count(&count).Error
 
