@@ -32,6 +32,10 @@ type DeliveryPool struct {
 	mu sync.Mutex
 	// 记录已经提交但尚未处理完成的任务
 	inFlight map[int64]struct{}
+	// 所有 Worker 退出后关闭该 Channel。
+	done chan struct{}
+	// 保证任务 Channel 只会被关闭一次。
+	stopOnce sync.Once
 }
 
 func NewDeliveryPool(
@@ -44,6 +48,7 @@ func NewDeliveryPool(
 		jobs:        make(chan DeliveryJob, channelCapacity),
 		processor:   processor,
 		inFlight:    make(map[int64]struct{}),
+		done:        make(chan struct{}),
 	}
 }
 
@@ -51,6 +56,10 @@ func (p *DeliveryPool) runWorker(ctx context.Context) {
 	defer p.wg.Done()
 
 	for job := range p.jobs {
+		if ctx.Err() != nil {
+			p.release(job.Delivery.ID)
+			continue
+		}
 		p.execute(ctx, job)
 	}
 }
@@ -72,6 +81,16 @@ func (p *DeliveryPool) Start(ctx context.Context) {
 
 		go p.runWorker(ctx)
 	}
+
+	// 启动一个专门等待 Worker 退出的 Goroutine
+	go func() {
+		// 阻塞，直到所有 Worker 退出
+		p.wg.Wait()
+
+		// 关闭 done, 通知所有等待方
+		// Worker 已经全部退出
+		close(p.done)
+	}()
 }
 
 func (p *DeliveryPool) Submit(
@@ -102,20 +121,12 @@ func (p *DeliveryPool) Submit(
 func (p *DeliveryPool) Stop(
 	ctx context.Context,
 ) error {
-	close(p.jobs)
-	// 创建一个用于通知退出完成的 Channel
-	done := make(chan struct{})
-
-	go func() {
-		// 等待所有 Worker 退出
-		p.wg.Wait()
-
-		// 通知所有 Worker 已经退出
-		close(done)
-	}()
+	p.stopOnce.Do(func() {
+		close(p.jobs)
+	})
 
 	select {
-	case <-done:
+	case <-p.done:
 		// 所有 Worker 正常退出
 		return nil
 

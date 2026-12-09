@@ -53,16 +53,56 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 		"batch_size", w.batchSize,
 	)
 
+	workerCtx, workerCancel := context.WithCancel(
+		context.Background(),
+	)
+	defer workerCancel()
+
 	// 启动固定数量的 Worker
-	w.pool.Start(ctx)
+	w.pool.Start(workerCtx)
 	defer func() {
-		if err := w.pool.Stop(ctx); err != nil {
-			slog.ErrorContext(
-				ctx,
-				"关闭worker pool出错",
+		slog.Info("开始关闭 Worker Pool")
+
+		// 创建一个独立的停机 Context
+		// 最多等待 Worker 30 秒
+		shutdownCtx, cancel := context.WithTimeout(
+			context.Background(),
+			30*time.Second,
+		)
+		defer cancel()
+		if err := w.pool.Stop(shutdownCtx); err != nil {
+			slog.Warn(
+				"Worker Pool 停机超时，取消在途任务",
 				"error", err,
 			)
+
+			// 第二阶段：通知正在执行的任务取消
+			workerCancel()
+
+			// 额外提供 5 秒时间
+			// 让 Worker 退出并保存执行结果
+			forceCtx, forceCancel := context.WithTimeout(
+				context.Background(),
+				5*time.Second,
+			)
+			defer forceCancel()
+
+			// 再次等待所有 Worker 退出
+			// Stop 内部使用 sync.Once
+			// 因此不会重复关闭 Channel
+			if err := w.pool.Stop(forceCtx); err != nil {
+				slog.Error(
+					"Worker 未能在规定时间内退出",
+					"error", err,
+				)
+			} else {
+				slog.Info("Worker Pool 取消后已退出")
+			}
+
+			return
 		}
+
+		slog.Info("Worker Pool 正常关闭")
 	}()
 
 	// 2. 创建 Ticker，使用 Worker 的扫描间隔

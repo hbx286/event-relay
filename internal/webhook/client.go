@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"time"
 )
@@ -36,6 +37,7 @@ func NewWebhookClient(
 
 	// 初始化 HTTP Client，禁止自动重定向
 	client := &http.Client{
+		Transport: newTransport(),
 		CheckRedirect: func(
 			req *http.Request,
 			via []*http.Request,
@@ -78,7 +80,7 @@ func (c *WebhookClient) Send(
 	}
 
 	// 校验 timeout 是否大于 0
-	if timeout < 0 {
+	if timeout <= 0 {
 		return result, errors.New("超时时间必须大于 0")
 	}
 
@@ -150,4 +152,45 @@ func (c *WebhookClient) Send(
 
 	// 返回 DeliveryResult 和 nil
 	return result, nil
+}
+
+func newTransport() *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+
+	// 全局最大空闲连接数量为 100
+	transport.MaxIdleConns = 100
+
+	// 每个 Host 最大空闲连接数量为 10
+	transport.MaxIdleConnsPerHost = 10
+
+	// 每个 Host 最大连接总数为 10
+	transport.MaxConnsPerHost = 10
+
+	// 空闲连接存活时间为 90 秒
+	transport.IdleConnTimeout = 90 * time.Second
+
+	// TLS 握手超时时间为 5 秒
+	transport.TLSHandshakeTimeout = 5 * time.Second
+
+	// HTTP Keep-Alive 开启
+	transport.DisableKeepAlives = false
+
+	dialer := &net.Dialer{
+		// 建立网络连接的超时时间。
+		Timeout: 3 * time.Second,
+
+		// TCP KeepAlive 探测配置，
+		// 用于检测空闲 TCP 连接是否仍然有效。
+		KeepAlive: 30 * time.Second,
+	}
+	// 将 Dialer 的连接建立方法交给 Transport
+	transport.DialContext = dialer.DialContext
+	return transport
+}
+
+// Close 负责释放 HTTP Client 的空闲连接资源。
+func (c *WebhookClient) Close() {
+	// 关闭连接池中所有空闲的连接
+	// 不会强制中断正在执行的 HTTP 请求
+	c.client.CloseIdleConnections()
 }

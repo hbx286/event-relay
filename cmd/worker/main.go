@@ -48,6 +48,7 @@ func main() {
 	repo := repository.NewDeliveryRepository(db)
 	eventRepo := repository.NewEventRepository(db)
 	client := webhook.NewWebhookClient(allowedEndpoints)
+	defer client.Close()
 
 	// 初始化 DeliveryWorker, 扫描间隔: 3 秒, 每批数量: 100
 	deliveryWorker := worker.NewDeliveryWorker(
