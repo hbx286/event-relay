@@ -18,11 +18,11 @@ import (
 // @name X-API-Key
 // @description 应用 API Key，用于应用身份认证
 func main() {
-	config, err := config.Load()
+	cfg, err := config.LoadServer()
 	if err != nil {
 		log.Fatal(err)
 	}
-	db, cleanup, err := database.New(config)
+	db, cleanup, err := database.New(cfg.Database)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -30,8 +30,8 @@ func main() {
 
 	router := router.New(db)
 	addr := net.JoinHostPort(
-		config.AppHost,
-		strconv.Itoa(config.AppPort),
+		cfg.Server.Host,
+		strconv.Itoa(cfg.Server.Port),
 	)
 	router.Run(addr)
 }

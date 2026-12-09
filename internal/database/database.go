@@ -13,14 +13,14 @@ import (
 	"github.com/hbx286/event-relay/internal/config"
 )
 
-func New(cfg *config.Config) (*gorm.DB, func() error, error) {
+func New(cfg config.DatabaseConfig) (*gorm.DB, func() error, error) {
 	// 构建 PostgreSQL 连接地址
 	// 使用 url.URL 避免密码中的特殊字符导致解析错误
 	dsn := url.URL{
 		Scheme: "postgres",
-		User:   url.UserPassword(cfg.DBUser, cfg.DBPassword),
-		Host:   net.JoinHostPort(cfg.DBHost, strconv.Itoa(cfg.DBPort)),
-		Path:   "/" + cfg.DBName,
+		User:   url.UserPassword(cfg.User, cfg.Password),
+		Host:   net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
+		Path:   "/" + cfg.Name,
 	}
 
 	query := dsn.Query()

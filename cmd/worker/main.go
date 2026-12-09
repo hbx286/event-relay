@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/hbx286/event-relay/internal/config"
 	"github.com/hbx286/event-relay/internal/database"
@@ -18,13 +17,13 @@ import (
 
 func main() {
 	logger.Init()
-	cfg, err := config.Load()
+	cfg, err := config.LoadWorker()
 	if err != nil {
 		slog.Error("加载配置失败", "error", err)
 		os.Exit(1)
 	}
 
-	db, cleanup, err := database.New(cfg)
+	db, cleanup, err := database.New(cfg.Database)
 	if err != nil {
 		slog.Error("初始化数据库失败", "error", err)
 		os.Exit(1)
@@ -47,18 +46,14 @@ func main() {
 
 	repo := repository.NewDeliveryRepository(db)
 	eventRepo := repository.NewEventRepository(db)
-	client := webhook.NewWebhookClient(allowedEndpoints)
+	client := webhook.NewWebhookClient(allowedEndpoints, cfg.HTTP)
 	defer client.Close()
 
-	// 初始化 DeliveryWorker, 扫描间隔: 3 秒, 每批数量: 100
 	deliveryWorker := worker.NewDeliveryWorker(
 		repo,
 		eventRepo,
 		client,
-		3*time.Second,
-		100,
-		5,
-		10,
+		cfg.Worker,
 	)
 
 	deliveryWorker.Run(ctx)

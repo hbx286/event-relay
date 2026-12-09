@@ -8,62 +8,83 @@ import (
 	"github.com/spf13/viper"
 )
 
-type Config struct {
-	AppHost    string `mapstructure:"APP_HOST" validate:"required"`
-	AppPort    int    `mapstructure:"APP_PORT" validate:"min=1,max=65535"`
-	DBHost     string `mapstructure:"DB_HOST" validate:"required"`
-	DBPort     int    `mapstructure:"DB_PORT" validate:"min=1,max=65535"`
-	DBUser     string `mapstructure:"DB_USER" validate:"required"`
-	DBPassword string `mapstructure:"DB_PASSWORD" validate:"required"`
-	DBName     string `mapstructure:"DB_NAME" validate:"required"`
+// bindEnv 将指定的配置项绑定到系统环境变量
+func bindEnv(v *viper.Viper, keys ...string) error {
+	// 遍历所有需要绑定的环境变量名称
+	for _, key := range keys {
+		if err := v.BindEnv(key); err != nil {
+			return fmt.Errorf(
+				"bind environment variable %s: %w",
+				key,
+				err,
+			)
+		}
+	}
+
+	return nil
 }
 
-func Load() (*Config, error) {
+// registerDefaults 注册默认配置, 并绑定对应的环境变量
+func registerDefaults(
+	v *viper.Viper,
+	defaults map[string]any,
+) error {
+	for key, value := range defaults {
+		// 设置配置项的默认值
+		v.SetDefault(key, value)
+
+		// 将配置项绑定到系统环境变量
+		if err := bindEnv(v, key); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// load 是所有运行进程共用的配置加载方法
+func load(
+	target any,
+	registers ...func(*viper.Viper) error,
+) error {
+	// 1. 创建独立的 Viper 实例
 	v := viper.New()
 
-	// 指定配置文件
+	// 2. 指定本地开发使用的配置文件
 	v.SetConfigFile(".env")
 	v.SetConfigType("env")
 
-	// 设置默认值
-	v.SetDefault("APP_HOST", "0.0.0.0")
-	v.SetDefault("APP_PORT", 8080)
-	v.SetDefault("DB_HOST", "localhost")
-	v.SetDefault("DB_PORT", 5432)
-
-	// 显式绑定环境变量
-	for _, key := range []string{
-		"APP_HOST",
-		"APP_PORT",
-		"DB_HOST",
-		"DB_PORT",
-		"DB_USER",
-		"DB_PASSWORD",
-		"DB_NAME",
-	} {
-		if err := v.BindEnv(key); err != nil {
-			return nil, err
+	// 3. 执行调用方传入的配置注册函数
+	//
+	// LoadServer 会传入 Server 和 Database 注册函数
+	// LoadWorker 会传入 Worker、HTTP 和 Database 注册函数
+	for _, register := range registers {
+		if err := register(v); err != nil {
+			return err
 		}
 	}
 
-	// 读取配置文件，允许文件不存在
+	// 4. 读取 .env 配置文件
+	//
+	// 在 Docker 或 Kubernetes 中, 配置通常通过环境变量提供
+	// 因此允许 .env 文件不存在
 	if err := v.ReadInConfig(); err != nil {
 		if !os.IsNotExist(err) {
-			return nil, err
+			return fmt.Errorf("read config: %w", err)
 		}
 	}
 
-	// 将配置映射为结构体
-	var cfg Config
-	if err := v.Unmarshal(&cfg); err != nil {
-		return nil, err
+	// 5. 将配置解析到调用方传入的结构体中
+	if err := v.Unmarshal(target); err != nil {
+		return fmt.Errorf("unmarshal config: %w", err)
 	}
-	// 校验配置字段
+
+	// 6. 根据结构体上的 validate Tag 执行配置校验
 	validate := validator.New()
 
-	if err := validate.Struct(&cfg); err != nil {
-		return nil, fmt.Errorf("invalid config: %w", err)
+	if err := validate.Struct(target); err != nil {
+		return fmt.Errorf("invalid config: %w", err)
 	}
 
-	return &cfg, nil
+	return nil
 }

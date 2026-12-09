@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/hbx286/event-relay/internal/config"
 	"github.com/hbx286/event-relay/internal/model"
 	"github.com/hbx286/event-relay/internal/repository"
 	"github.com/hbx286/event-relay/internal/webhook"
@@ -16,8 +17,7 @@ type DeliveryWorker struct {
 	repo          *repository.DeliveryRepository
 	eventRepo     *repository.EventRepository
 	webhookClient *webhook.WebhookClient
-	interval      time.Duration
-	batchSize     int
+	cfg           config.WorkerConfig
 	pool          Pool
 }
 
@@ -25,20 +25,16 @@ func NewDeliveryWorker(
 	repo *repository.DeliveryRepository,
 	eventRepo *repository.EventRepository,
 	webhookClient *webhook.WebhookClient,
-	interval time.Duration,
-	batchSize int,
-	workerCount int,
-	channelCapacity int,
+	cfg config.WorkerConfig,
 ) *DeliveryWorker {
 	w := &DeliveryWorker{
 		repo:          repo,
 		eventRepo:     eventRepo,
 		webhookClient: webhookClient,
-		interval:      interval,
-		batchSize:     batchSize,
+		cfg:           cfg,
 	}
 	w.pool = NewDeliveryPool(
-		workerCount, channelCapacity, w.process,
+		cfg.Count, cfg.ChannelCapacity, w.process,
 	)
 	return w
 }
@@ -49,8 +45,8 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 	slog.InfoContext(
 		ctx,
 		"Delivery worker started",
-		"interval", w.interval,
-		"batch_size", w.batchSize,
+		"interval", w.cfg.PollInterval,
+		"batch_size", w.cfg.BatchSize,
 	)
 
 	workerCtx, workerCancel := context.WithCancel(
@@ -64,10 +60,9 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 		slog.Info("开始关闭 Worker Pool")
 
 		// 创建一个独立的停机 Context
-		// 最多等待 Worker 30 秒
 		shutdownCtx, cancel := context.WithTimeout(
 			context.Background(),
-			30*time.Second,
+			w.cfg.ShutdownTimeout,
 		)
 		defer cancel()
 		if err := w.pool.Stop(shutdownCtx); err != nil {
@@ -79,11 +74,10 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 			// 第二阶段：通知正在执行的任务取消
 			workerCancel()
 
-			// 额外提供 5 秒时间
-			// 让 Worker 退出并保存执行结果
+			// 额外提供时间, 让 Worker 退出并保存执行结果
 			forceCtx, forceCancel := context.WithTimeout(
 				context.Background(),
-				5*time.Second,
+				w.cfg.ForceShutdownTimeout,
 			)
 			defer forceCancel()
 
@@ -106,7 +100,7 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 	}()
 
 	// 2. 创建 Ticker，使用 Worker 的扫描间隔
-	ticker := time.NewTicker(w.interval)
+	ticker := time.NewTicker(w.cfg.PollInterval)
 
 	// 3. 使用 defer 停止 Ticker
 	defer ticker.Stop()
@@ -138,7 +132,7 @@ func (w *DeliveryWorker) scan(ctx context.Context) {
 	}
 
 	// 根据可用容量限制数据库读取数量
-	limit := min(w.batchSize, available)
+	limit := min(w.cfg.BatchSize, available)
 
 	deliveries, err := w.repo.ListPending(ctx, limit)
 	if err != nil {

@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/hbx286/event-relay/internal/config"
 )
 
 const MaxResponseBodySize = 64 * 1024
@@ -33,11 +35,12 @@ type WebhookClient struct {
 
 func NewWebhookClient(
 	allowedEndpoints []string,
+	cfg config.HTTPConfig,
 ) *WebhookClient {
 
 	// 初始化 HTTP Client，禁止自动重定向
 	client := &http.Client{
-		Transport: newTransport(),
+		Transport: newTransport(cfg),
 		CheckRedirect: func(
 			req *http.Request,
 			via []*http.Request,
@@ -154,34 +157,34 @@ func (c *WebhookClient) Send(
 	return result, nil
 }
 
-func newTransport() *http.Transport {
+func newTransport(cfg config.HTTPConfig) *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 
-	// 全局最大空闲连接数量为 100
-	transport.MaxIdleConns = 100
+	// 全局最大空闲连接数量
+	transport.MaxIdleConns = cfg.MaxIdleConns
 
-	// 每个 Host 最大空闲连接数量为 10
-	transport.MaxIdleConnsPerHost = 10
+	// 每个 Host 最大空闲连接数量
+	transport.MaxIdleConnsPerHost = cfg.MaxIdleConnsPerHost
 
-	// 每个 Host 最大连接总数为 10
-	transport.MaxConnsPerHost = 10
+	// 每个 Host 最大连接总数
+	transport.MaxConnsPerHost = cfg.MaxConnsPerHost
 
-	// 空闲连接存活时间为 90 秒
-	transport.IdleConnTimeout = 90 * time.Second
+	// 空闲连接存活时间
+	transport.IdleConnTimeout = cfg.IdleConnTimeout
 
-	// TLS 握手超时时间为 5 秒
-	transport.TLSHandshakeTimeout = 5 * time.Second
+	// TLS 握手超时时间
+	transport.TLSHandshakeTimeout = cfg.TLSHandshakeTimeout
 
 	// HTTP Keep-Alive 开启
 	transport.DisableKeepAlives = false
 
 	dialer := &net.Dialer{
 		// 建立网络连接的超时时间。
-		Timeout: 3 * time.Second,
+		Timeout: cfg.DialTimeout,
 
 		// TCP KeepAlive 探测配置，
 		// 用于检测空闲 TCP 连接是否仍然有效。
-		KeepAlive: 30 * time.Second,
+		KeepAlive: cfg.TCPKeepAlive,
 	}
 	// 将 Dialer 的连接建立方法交给 Transport
 	transport.DialContext = dialer.DialContext
