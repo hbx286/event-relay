@@ -39,7 +39,11 @@ func main() {
 	)
 	defer stop()
 
-	allowedEndpoints := []string{}
+	allowedEndpoints := []string{
+		"http://127.0.0.1:8081/webhook/success",
+		"http://127.0.0.1:8081/webhook/failure",
+		"http://127.0.0.1:8081/webhook/timeout",
+	}
 
 	repo := repository.NewDeliveryRepository(db)
 	eventRepo := repository.NewEventRepository(db)
