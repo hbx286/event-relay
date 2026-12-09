@@ -89,7 +89,18 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 
 // 扫描并处理待投递任务
 func (w *DeliveryWorker) scan(ctx context.Context) {
-	deliveries, err := w.repo.ListPending(ctx, w.batchSize)
+	// 获取任务池剩余容量
+	available := w.pool.Available()
+
+	// 没有剩余空间，跳过本次扫描
+	if available <= 0 {
+		return
+	}
+
+	// 根据可用容量限制数据库读取数量
+	limit := min(w.batchSize, available)
+
+	deliveries, err := w.repo.ListPending(ctx, limit)
 	if err != nil {
 		slog.ErrorContext(
 			ctx,

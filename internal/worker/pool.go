@@ -16,6 +16,7 @@ type Pool interface {
 	Start(ctx context.Context)
 	Submit(ctx context.Context, job DeliveryJob) error
 	Stop(ctx context.Context) error
+	Available() int
 }
 
 type DeliveryPool struct {
@@ -27,6 +28,10 @@ type DeliveryPool struct {
 	wg sync.WaitGroup
 	// 单个任务的处理函数
 	processor func(context.Context, model.Delivery)
+	// 保护 inFlight 的并发访问
+	mu sync.Mutex
+	// 记录已经提交但尚未处理完成的任务
+	inFlight map[int64]struct{}
 }
 
 func NewDeliveryPool(
@@ -38,6 +43,7 @@ func NewDeliveryPool(
 		workerCount: workerCount,
 		jobs:        make(chan DeliveryJob, channelCapacity),
 		processor:   processor,
+		inFlight:    make(map[int64]struct{}),
 	}
 }
 
@@ -45,8 +51,19 @@ func (p *DeliveryPool) runWorker(ctx context.Context) {
 	defer p.wg.Done()
 
 	for job := range p.jobs {
-		p.processor(ctx, job.Delivery)
+		p.execute(ctx, job)
 	}
+}
+
+func (p *DeliveryPool) execute(
+	ctx context.Context,
+	job DeliveryJob,
+) {
+	// 无论 processor 正常返回还是提前返回，
+	// 都释放任务登记
+	defer p.release(job.Delivery.ID)
+
+	p.processor(ctx, job.Delivery)
 }
 
 func (p *DeliveryPool) Start(ctx context.Context) {
@@ -61,8 +78,21 @@ func (p *DeliveryPool) Submit(
 	ctx context.Context,
 	job DeliveryJob,
 ) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	deliveryID := job.Delivery.ID
+
+	// 尝试登记任务
+	// 如果已经存在，则跳过重复提交
+	if !p.reserve(deliveryID) {
+		return nil
+	}
 	select {
 	case <-ctx.Done():
+		// 提交失败，撤销登记
+		p.release(deliveryID)
 		return ctx.Err()
 	case p.jobs <- job:
 		return nil
@@ -93,4 +123,35 @@ func (p *DeliveryPool) Stop(
 		// 等待超时或被取消
 		return ctx.Err()
 	}
+}
+
+func (p *DeliveryPool) reserve(deliveryID int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if _, exists := p.inFlight[deliveryID]; exists {
+		return false
+	}
+	p.inFlight[deliveryID] = struct{}{}
+	return true
+}
+
+func (p *DeliveryPool) release(deliveryID int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	delete(p.inFlight, deliveryID)
+}
+
+func (p *DeliveryPool) Available() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	// 最大容纳任务数量
+	capacity := p.workerCount + cap(p.jobs)
+
+	// 剩余任务容量
+	available := capacity - len(p.inFlight)
+
+	return max(available, 0)
 }
