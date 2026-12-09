@@ -56,6 +56,8 @@ func main() {
 		client,
 		3*time.Second,
 		100,
+		5,
+		10,
 	)
 
 	deliveryWorker.Run(ctx)

@@ -18,6 +18,7 @@ type DeliveryWorker struct {
 	webhookClient *webhook.WebhookClient
 	interval      time.Duration
 	batchSize     int
+	pool          Pool
 }
 
 func NewDeliveryWorker(
@@ -26,14 +27,20 @@ func NewDeliveryWorker(
 	webhookClient *webhook.WebhookClient,
 	interval time.Duration,
 	batchSize int,
+	workerCount int,
+	channelCapacity int,
 ) *DeliveryWorker {
-	return &DeliveryWorker{
+	w := &DeliveryWorker{
 		repo:          repo,
 		eventRepo:     eventRepo,
 		webhookClient: webhookClient,
 		interval:      interval,
 		batchSize:     batchSize,
 	}
+	w.pool = NewDeliveryPool(
+		workerCount, channelCapacity, w.process,
+	)
+	return w
 }
 
 // 启动 Worker，阻塞运行直至 Context 被取消
@@ -45,6 +52,18 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 		"interval", w.interval,
 		"batch_size", w.batchSize,
 	)
+
+	// 启动固定数量的 Worker
+	w.pool.Start(ctx)
+	defer func() {
+		if err := w.pool.Stop(ctx); err != nil {
+			slog.ErrorContext(
+				ctx,
+				"关闭worker pool出错",
+				"error", err,
+			)
+		}
+	}()
 
 	// 2. 创建 Ticker，使用 Worker 的扫描间隔
 	ticker := time.NewTicker(w.interval)
@@ -101,8 +120,22 @@ func (w *DeliveryWorker) scan(ctx context.Context) {
 			slog.Int64("event_id", delivery.EventID),
 			slog.Int64("subscription_id", delivery.SubscriptionID),
 		)
+		// 将 Delivery 包装成 DeliveryJob
+		job := DeliveryJob{
+			Delivery: delivery,
+		}
 
-		w.process(ctx, delivery)
+		// 将任务提交给 Worker Pool
+		err := w.pool.Submit(ctx, job)
+		if err != nil {
+			slog.ErrorContext(
+				ctx,
+				"提交投递任务失败",
+				"delivery_id", delivery.ID,
+				"error", err,
+			)
+			return
+		}
 	}
 }
 
