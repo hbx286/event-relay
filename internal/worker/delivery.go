@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"log/slog"
 	"time"
 
@@ -20,6 +21,7 @@ type DeliveryWorker struct {
 	cfg           config.WorkerConfig
 	pool          Pool
 	retryPolicy   RetryPolicy
+	workerID      string
 }
 
 func NewDeliveryWorker(
@@ -33,6 +35,7 @@ func NewDeliveryWorker(
 		eventRepo:     eventRepo,
 		webhookClient: webhookClient,
 		cfg:           cfg,
+		workerID:      uuid.NewString(),
 		retryPolicy: RetryPolicy{
 			BaseDelay: cfg.RetryBaseDelay,
 			MaxDelay:  cfg.RetryMaxDelay,
@@ -206,7 +209,12 @@ func (w *DeliveryWorker) process(
 	}
 
 	// 调用 DeliveryRepository.Claim 领取任务
-	claimed, err := w.repo.Claim(ctx, delivery.ID)
+	claimed, err := w.repo.Claim(
+		ctx,
+		delivery.ID,
+		w.workerID,
+		w.cfg.LeaseBuffer,
+	)
 
 	// 如果领取过程出现错误
 	// 使用 slog 记录错误并返回
@@ -352,7 +360,7 @@ func (w *DeliveryWorker) finish(
 ) {
 	// 获取当前时间，作为任务结束时间
 	now := time.Now()
-	attemptNo := delivery.AttemptCount + 1
+	attemptNo := delivery.AttemptCount
 	// 对本次执行结果进行分类
 	success, retryable := classifyResult(result, cause)
 	// 根据执行结果及重试策略决定任务的下一状态
@@ -419,9 +427,19 @@ func (w *DeliveryWorker) finish(
 	)
 	defer cancel()
 
+	if delivery.ClaimToken == nil {
+		slog.ErrorContext(
+			saveCtx,
+			"投递任务缺少领取令牌",
+			"delivery_id", delivery.ID,
+		)
+		return
+	}
+
 	// 调用 DeliveryRepository.Finish 保存结果
 	err := w.repo.Finish(
 		saveCtx,
+		*delivery.ClaimToken,
 		outcome.Status,
 		outcome.NextAttemptAt,
 		attempt,

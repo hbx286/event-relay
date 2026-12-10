@@ -31,6 +31,9 @@ type WorkerConfig struct {
 	RetryBaseDelay time.Duration `mapstructure:"WORKER_RETRY_BASE_DELAY" validate:"gt=0"`
 	// 任务重试的最大间隔
 	RetryMaxDelay time.Duration `mapstructure:"WORKER_RETRY_MAX_DELAY" validate:"gtefield=RetryBaseDelay"`
+
+	// 任务租约的额外安全时间
+	LeaseBuffer time.Duration `mapstructure:"WORKER_LEASE_BUFFER" validate:"gt=0"`
 }
 
 type WorkerRuntimeConfig struct {
@@ -50,6 +53,7 @@ func registerWorker(v *viper.Viper) error {
 		"WORKER_FORCE_SHUTDOWN_TIMEOUT": 5 * time.Second,
 		"WORKER_RETRY_BASE_DELAY":       2 * time.Second,
 		"WORKER_RETRY_MAX_DELAY":        60 * time.Second,
+		"WORKER_LEASE_BUFFER":           15 * time.Second,
 	})
 }
 
