@@ -19,6 +19,7 @@ type DeliveryWorker struct {
 	webhookClient *webhook.WebhookClient
 	cfg           config.WorkerConfig
 	pool          Pool
+	retryPolicy   RetryPolicy
 }
 
 func NewDeliveryWorker(
@@ -32,6 +33,10 @@ func NewDeliveryWorker(
 		eventRepo:     eventRepo,
 		webhookClient: webhookClient,
 		cfg:           cfg,
+		retryPolicy: RetryPolicy{
+			BaseDelay: cfg.RetryBaseDelay,
+			MaxDelay:  cfg.RetryMaxDelay,
+		},
 	}
 	w.pool = NewDeliveryPool(
 		cfg.Count, cfg.ChannelCapacity, w.process,
@@ -134,7 +139,7 @@ func (w *DeliveryWorker) scan(ctx context.Context) {
 	// 根据可用容量限制数据库读取数量
 	limit := min(w.cfg.BatchSize, available)
 
-	deliveries, err := w.repo.ListPending(ctx, limit)
+	deliveries, err := w.repo.ListReady(ctx, limit)
 	if err != nil {
 		slog.ErrorContext(
 			ctx,
@@ -201,7 +206,7 @@ func (w *DeliveryWorker) process(
 	}
 
 	// 调用 DeliveryRepository.Claim 领取任务
-	processing, err := w.repo.Claim(ctx, delivery.ID)
+	claimed, err := w.repo.Claim(ctx, delivery.ID)
 
 	// 如果领取过程出现错误
 	// 使用 slog 记录错误并返回
@@ -214,10 +219,12 @@ func (w *DeliveryWorker) process(
 		return
 	}
 
-	// 如果领取失败，直接返回
-	if !processing {
+	// 未能领取任务。
+	if claimed == nil {
 		return
 	}
+	// 使用数据库返回的最新任务数据，覆盖旧快照
+	delivery = *claimed
 	// 领取任务时间
 	startedAt := time.Now()
 
@@ -343,19 +350,32 @@ func (w *DeliveryWorker) finish(
 	result *webhook.DeliveryResult,
 	cause error,
 ) {
-	// 定义最终 DeliveryStatus
-	// 默认设置为 DeliveryFailed
-	status := model.DeliveryFailed
 	// 获取当前时间，作为任务结束时间
 	now := time.Now()
+	attemptNo := delivery.AttemptCount + 1
+	// 对本次执行结果进行分类
+	success, retryable := classifyResult(result, cause)
+	// 根据执行结果及重试策略决定任务的下一状态
+	outcome := decideOutcome(
+		success,
+		retryable,
+		attemptNo,
+		delivery.MaxAttempts,
+		now,
+		w.retryPolicy,
+	)
 
 	// 初始化 DeliveryAttempt
 	attempt := &model.DeliveryAttempt{
 		DeliveryID: delivery.ID,
-		AttemptNo:  delivery.AttemptCount + 1,
+		AttemptNo:  attemptNo,
 		Status:     model.AttemptFailed,
 		StartedAt:  startedAt,
 		FinishedAt: &now,
+	}
+
+	if success {
+		attempt.Status = model.AttemptSuccess
 	}
 
 	// 判断 result 是否为 nil
@@ -372,24 +392,23 @@ func (w *DeliveryWorker) finish(
 		}
 	}
 
-	// 判断 cause 是否为 nil
-	// 如果不为 nil，保存错误信息
-	if cause != nil {
-		message := cause.Error()
-		attempt.ErrorMessage = &message
-	}
+	// 仅在投递失败时保存错误信息
+	if !success {
+		switch {
+		case cause != nil:
+			message := cause.Error()
+			attempt.ErrorMessage = &message
 
-	// 判断投递是否成功
-	if cause == nil && result != nil && result.IsSuccess() {
-		status = model.DeliverySuccess
-		attempt.Status = model.AttemptSuccess
-	}
+		case result != nil && result.StatusCode > 0:
+			message := fmt.Sprintf(
+				"HTTP %d", result.StatusCode,
+			)
+			attempt.ErrorMessage = &message
 
-	// 如果没有请求异常，但是 HTTP 状态码不是 2xx
-	// 保存对应的 HTTP 错误描述
-	if cause == nil && result != nil && !result.IsSuccess() {
-		message := fmt.Sprintf("HTTP %d", result.StatusCode)
-		attempt.ErrorMessage = &message
+		default:
+			message := "未知投递错误"
+			attempt.ErrorMessage = &message
+		}
 	}
 
 	// 创建用于结果持久化的 Context
@@ -401,7 +420,12 @@ func (w *DeliveryWorker) finish(
 	defer cancel()
 
 	// 调用 DeliveryRepository.Finish 保存结果
-	err := w.repo.Finish(saveCtx, status, attempt)
+	err := w.repo.Finish(
+		saveCtx,
+		outcome.Status,
+		outcome.NextAttemptAt,
+		attempt,
+	)
 
 	// 如果持久化失败，使用 slog 记录错误
 	if err != nil {

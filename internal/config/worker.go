@@ -26,6 +26,11 @@ type WorkerConfig struct {
 
 	// 取消在途任务后的额外等待时间
 	ForceShutdownTimeout time.Duration `mapstructure:"WORKER_FORCE_SHUTDOWN_TIMEOUT" validate:"gt=0"`
+
+	// 任务重试的基础间隔
+	RetryBaseDelay time.Duration `mapstructure:"WORKER_RETRY_BASE_DELAY" validate:"gt=0"`
+	// 任务重试的最大间隔
+	RetryMaxDelay time.Duration `mapstructure:"WORKER_RETRY_MAX_DELAY" validate:"gtefield=RetryBaseDelay"`
 }
 
 type WorkerRuntimeConfig struct {
@@ -43,6 +48,8 @@ func registerWorker(v *viper.Viper) error {
 		"WORKER_POLL_INTERVAL":          3 * time.Second,
 		"WORKER_SHUTDOWN_TIMEOUT":       30 * time.Second,
 		"WORKER_FORCE_SHUTDOWN_TIMEOUT": 5 * time.Second,
+		"WORKER_RETRY_BASE_DELAY":       2 * time.Second,
+		"WORKER_RETRY_MAX_DELAY":        60 * time.Second,
 	})
 }
 

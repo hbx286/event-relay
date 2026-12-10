@@ -44,3 +44,19 @@ type Delivery struct {
 func (Delivery) TableName() string {
 	return "deliveries"
 }
+
+func (s DeliveryStatus) CanTransitionTo(
+	to DeliveryStatus,
+) bool {
+	switch s {
+	case DeliveryPending, DeliveryFailed:
+		return to == DeliveryProcessing
+	case DeliveryProcessing:
+		return to == DeliverySuccess ||
+			to == DeliveryRetrying ||
+			to == DeliveryFailed
+	default:
+		return false
+
+	}
+}

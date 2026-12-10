@@ -49,7 +49,7 @@ for SCENARIO in success failure timeout; do
             \"endpoint\": \"$RECEIVER_URL/webhook/$SCENARIO\",
             \"enabled\": true,
             \"timeout_ms\": 5000,
-            \"max_attempts\": 1
+            \"max_attempts\": 3
         }" | jq -e 'select(.code == 0)'
 
 done

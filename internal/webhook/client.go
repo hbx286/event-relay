@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -79,12 +80,12 @@ func (c *WebhookClient) Send(
 	// 校验 endpoint 是否存在于允许访问的地址集合中
 	// 如果不存在，返回错误
 	if _, ok := c.allowedEndpoints[endpoint]; !ok {
-		return result, errors.New("回调地址不在白名单中")
+		return result, ErrEndpointNotAllowed
 	}
 
 	// 校验 timeout 是否大于 0
 	if timeout <= 0 {
-		return result, errors.New("超时时间必须大于 0")
+		return result, ErrInvalidTimeout
 	}
 
 	// 使用 context.WithTimeout 创建请求级 Context
@@ -106,7 +107,9 @@ func (c *WebhookClient) Send(
 	)
 	if err != nil {
 		result.Duration = time.Since(start)
-		return result, err
+		return result, fmt.Errorf(
+			"%w: %w", ErrInvalidRequest, err,
+		)
 	}
 
 	// 设置 Content-Type 为 application/json
@@ -118,7 +121,9 @@ func (c *WebhookClient) Send(
 	// 如果请求失败, 记录已耗费时间
 	if err != nil {
 		result.Duration = time.Since(start)
-		return result, err
+		return result, fmt.Errorf(
+			"%w: %w", ErrTransport, err,
+		)
 	}
 
 	// 使用 defer 关闭 Response Body
