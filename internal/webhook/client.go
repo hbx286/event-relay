@@ -184,11 +184,10 @@ func newTransport(cfg config.HTTPConfig) *http.Transport {
 	transport.DisableKeepAlives = false
 
 	dialer := &net.Dialer{
-		// 建立网络连接的超时时间。
+		// 建立网络连接的超时时间
 		Timeout: cfg.DialTimeout,
 
-		// TCP KeepAlive 探测配置，
-		// 用于检测空闲 TCP 连接是否仍然有效。
+		// TCP KeepAlive 探测配置, 用于检测空闲 TCP 连接是否仍然有效
 		KeepAlive: cfg.TCPKeepAlive,
 	}
 	// 将 Dialer 的连接建立方法交给 Transport
@@ -196,7 +195,7 @@ func newTransport(cfg config.HTTPConfig) *http.Transport {
 	return transport
 }
 
-// Close 负责释放 HTTP Client 的空闲连接资源。
+// Close 负责释放 HTTP Client 的空闲连接资源
 func (c *WebhookClient) Close() {
 	// 关闭连接池中所有空闲的连接
 	// 不会强制中断正在执行的 HTTP 请求

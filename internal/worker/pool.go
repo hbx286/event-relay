@@ -32,9 +32,9 @@ type DeliveryPool struct {
 	mu sync.Mutex
 	// 记录已经提交但尚未处理完成的任务
 	inFlight map[int64]struct{}
-	// 所有 Worker 退出后关闭该 Channel。
+	// 所有 Worker 退出后关闭该 Channel
 	done chan struct{}
-	// 保证任务 Channel 只会被关闭一次。
+	// 保证任务 Channel 只会被关闭一次
 	stopOnce sync.Once
 }
 

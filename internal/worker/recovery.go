@@ -10,7 +10,7 @@ import (
 func (w *DeliveryWorker) recoverExpired(
 	ctx context.Context,
 ) {
-	// 为单次恢复操作设置超时。
+	// 为单次恢复操作设置超时
 	recoveryCtx, cancel := context.WithTimeout(
 		ctx,
 		5*time.Second,

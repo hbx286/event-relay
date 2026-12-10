@@ -30,3 +30,9 @@ type DeliveryAttemptResponse struct {
 	StartedAt    time.Time  `json:"started_at"`
 	FinishedAt   *time.Time `json:"finished_at"`
 }
+
+type ReplayDeliveryResponse struct {
+	ID         int64 `json:"id"`
+	ReplayOfID int64 `json:"replay_of_id"`
+	Created    bool  `json:"created"`
+}

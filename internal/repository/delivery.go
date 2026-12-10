@@ -437,3 +437,47 @@ func (r *DeliveryRepository) GetAttemptTimes(
 
 	return &result, nil
 }
+
+// CreateReplay 创建重放任务
+func (r *DeliveryRepository) CreateReplay(
+	ctx context.Context,
+	delivery *model.Delivery,
+) (bool, error) {
+	result := r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{
+			Columns: []clause.Column{
+				{Name: "replay_of_id"},
+				{Name: "replay_key"},
+			},
+			DoNothing: true,
+		}).
+		Create(delivery)
+
+	if result.Error != nil {
+		return false, result.Error
+	}
+
+	return result.RowsAffected == 1, nil
+}
+
+// GetByReplayKey 根据原始任务和重放Key查询任务
+func (r *DeliveryRepository) GetByReplayKey(
+	ctx context.Context,
+	appID int64,
+	replayOfID int64,
+	replayKey string,
+) (*model.Delivery, error) {
+	var delivery model.Delivery
+
+	err := r.db.WithContext(ctx).
+		Where("application_id = ?", appID).
+		Where("replay_of_id = ?", replayOfID).
+		Where("replay_key = ?", replayKey).
+		First(&delivery).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &delivery, nil
+}

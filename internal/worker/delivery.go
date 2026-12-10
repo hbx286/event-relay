@@ -235,7 +235,7 @@ func (w *DeliveryWorker) process(
 		return
 	}
 
-	// 未能领取任务。
+	// 未能领取任务
 	if claimed == nil {
 		return
 	}

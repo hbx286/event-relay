@@ -14,7 +14,7 @@ func registerDeliveryRoutes(
 	r *gin.RouterGroup,
 	db *gorm.DB,
 ) {
-	// 初始化投递管理模块。
+	// 初始化投递管理模块
 	repo := repository.NewDeliveryRepository(db)
 	attemptRepo := repository.NewDeliveryAttemptRepository(db)
 	eventRepo := repository.NewEventRepository(db)
@@ -36,9 +36,10 @@ func registerDeliveryRoutes(
 	{
 		group.GET("/:id", handler.Wrap(h.GetByID))
 		group.GET("/:id/attempts", handler.Wrap(h.ListAttempts))
+		group.POST("/:id/replay", handler.Wrap(h.Replay))
 	}
 
-	// 注册事件关联投递任务查询。
+	// 注册事件关联投递任务查询
 	r.GET(
 		"/events/:id/deliveries",
 		middleware.APIKeyAuth(appSvc),

@@ -10,7 +10,7 @@ type RetryPolicy struct {
 	MaxDelay  time.Duration
 }
 
-// Backoff 根据当前失败次数计算退避时间上限。
+// Backoff 根据当前失败次数计算退避时间上限
 // 要求 attemptNo >= 1，且 0 < BaseDelay <= MaxDelay
 func (p RetryPolicy) Backoff(
 	attemptNo int32,

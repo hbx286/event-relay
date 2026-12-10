@@ -172,6 +172,15 @@ components:
         id:
           type: integer
       type: object
+    dto.ReplayDeliveryResponse:
+      properties:
+        created:
+          type: boolean
+        id:
+          type: integer
+        replay_of_id:
+          type: integer
+      type: object
     dto.Response-any:
       properties:
         code:
@@ -222,6 +231,15 @@ components:
           type: integer
         data:
           $ref: '#/components/schemas/dto.PublishEventResponse'
+        message:
+          type: string
+      type: object
+    dto.Response-dto_ReplayDeliveryResponse:
+      properties:
+        code:
+          type: integer
+        data:
+          $ref: '#/components/schemas/dto.ReplayDeliveryResponse'
         message:
           type: string
       type: object
@@ -532,6 +550,38 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 获取投递历史
+      tags:
+      - 投递管理
+  /api/v1/deliveries/{id}/replay:
+    post:
+      description: 对已经失败的投递任务创建新的投递任务，相同幂等Key不会重复创建
+      parameters:
+      - description: 原始投递任务ID
+        in: path
+        name: id
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+      - description: 重放幂等Key
+        in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          maxLength: 128
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/dto.Response-dto_ReplayDeliveryResponse'
+                - $ref: '#/components/schemas/dto.Response-any'
+          description: OK
+      security:
+      - ApiKeyAuth: []
+      summary: 手动重放投递任务
       tags:
       - 投递管理
   /api/v1/events:

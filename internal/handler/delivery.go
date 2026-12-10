@@ -254,6 +254,69 @@ func (h *DeliveryHandler) ListByEventID(
 	return nil
 }
 
+// 重放失败的投递任务
+// @Summary 手动重放投递任务
+// @Description 对已经失败的投递任务创建新的投递任务，相同幂等Key不会重复创建
+// @Tags 投递管理
+// @Produce json
+// @Security ApiKeyAuth
+// @Param id path int64 true "原始投递任务ID" minimum(1)
+// @Param Idempotency-Key header string true "重放幂等Key" maxlength(128)
+// @Success 200 {object} dto.Response[dto.ReplayDeliveryResponse]
+// @Failure 200 {object} dto.Response[any]
+// @Router /api/v1/deliveries/{id}/replay [post]
+func (h *DeliveryHandler) Replay(
+	c *gin.Context,
+) error {
+	// 1. 校验路径参数
+	var path dto.IDRequest
+
+	if err := c.ShouldBindUri(&path); err != nil {
+		return &errs.BusinessError{
+			Code:    errs.CodeRequestParamError,
+			Message: "请求参数错误",
+		}
+	}
+
+	// 2. 获取当前应用ID
+	appID, ok := middleware.GetApplicationID(c)
+
+	if !ok || appID <= 0 {
+		return &errs.BusinessError{
+			Code:    errs.CodeForbidden,
+			Message: "应用鉴权失败",
+		}
+	}
+
+	// 3. 获取重放幂等Key
+	replayKey := c.GetHeader("Idempotency-Key")
+
+	// 4. 执行重放操作
+	delivery, created, err := h.service.Replay(
+		c.Request.Context(),
+		appID,
+		path.ID,
+		replayKey,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	// 5. 返回重放任务信息
+	dto.SuccessResponse(
+		c,
+		http.StatusOK,
+		dto.ReplayDeliveryResponse{
+			ID:         delivery.ID,
+			ReplayOfID: path.ID,
+			Created:    created,
+		},
+	)
+
+	return nil
+}
+
 func toDeliveryResponse(
 	delivery *model.Delivery,
 ) dto.DeliveryResponse {
