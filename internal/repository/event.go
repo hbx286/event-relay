@@ -77,6 +77,26 @@ func (r *EventRepository) GetByExternalID(
 	return &event, nil
 }
 
+// GetByApplicationIDAndID 查询指定应用下的事件
+func (r *EventRepository) GetByApplicationIDAndID(
+	ctx context.Context,
+	appID int64,
+	eventID int64,
+) (*model.Event, error) {
+	var event model.Event
+
+	err := r.db.WithContext(ctx).
+		Where("application_id = ?", appID).
+		Where("id = ?", eventID).
+		First(&event).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &event, nil
+}
+
 func (r *EventRepository) IsSameContent(
 	ctx context.Context,
 	eventID int64,

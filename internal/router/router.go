@@ -27,6 +27,7 @@ func New(db *gorm.DB) *gin.Engine {
 	registerApplicationRoutes(v1Group, db)
 	registerSubscriptionRoutes(v1Group, db)
 	registerEventRoutes(v1Group, db)
+	registerDeliveryRoutes(v1Group, db)
 
 	return r
 }

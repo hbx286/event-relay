@@ -113,6 +113,12 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 	// 3. 使用 defer 停止 Ticker
 	defer ticker.Stop()
 
+	// 启动时立即尝试恢复遗留任务
+	w.recoverExpired(ctx)
+
+	// 启动时立即扫描可执行任务
+	w.scan(ctx)
+
 	// 4. 使用 for 构建无限循环
 	for {
 		select {
@@ -124,6 +130,8 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 			return
 
 		case <-ticker.C:
+			// 先恢复租约过期的任务
+			w.recoverExpired(ctx)
 			w.scan(ctx)
 		}
 	}
@@ -404,7 +412,7 @@ func (w *DeliveryWorker) finish(
 	if !success {
 		switch {
 		case cause != nil:
-			message := cause.Error()
+			message := webhook.SafeErrorMessage(cause)
 			attempt.ErrorMessage = &message
 
 		case result != nil && result.StatusCode > 0:

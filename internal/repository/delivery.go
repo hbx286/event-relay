@@ -229,3 +229,211 @@ func (r *DeliveryRepository) Finish(
 	},
 	)
 }
+
+// RecoverExpired 回收租约已经过期的投递任务
+// 如果仍有剩余投递次数，则重新进入 RETRYING
+// 如果已经耗尽投递次数，则进入 FAILED
+// 本次无法确认结果的执行记录统一标记为 UNKNOWN
+func (r *DeliveryRepository) RecoverExpired(
+	ctx context.Context,
+	limit int,
+	retryDelay func(int32) time.Duration,
+) (int64, error) {
+	if limit <= 0 {
+		return 0, fmt.Errorf("恢复批次大小必须大于 0")
+	}
+
+	if retryDelay == nil {
+		return 0, fmt.Errorf("缺少重试策略")
+	}
+
+	var recovered int64
+
+	err := r.db.WithContext(ctx).Transaction(
+		func(tx *gorm.DB) error {
+			var deliveries []model.Delivery
+
+			// 查询并锁定租约已经过期的任务, 跳过其他恢复事务已经锁定的记录
+			err := tx.Clauses(clause.Locking{
+				Strength: "UPDATE",
+				Options:  "SKIP LOCKED",
+			}).
+				Where("status = ?", model.DeliveryProcessing).
+				Where("lease_until <= NOW()").
+				Order("lease_until, id").
+				Limit(limit).
+				Find(&deliveries).Error
+
+			if err != nil {
+				return err
+			}
+
+			// 逐个恢复已经锁定的任务
+			for _, delivery := range deliveries {
+				// 默认认为任务已经终止
+				status := model.DeliveryFailed
+
+				updates := map[string]any{
+					"status":      status,
+					"worker_id":   nil,
+					"claim_token": nil,
+					"lease_until": nil,
+				}
+
+				// 如果还有剩余次数，则重新调度
+				if delivery.AttemptCount < delivery.MaxAttempts {
+					delay := retryDelay(delivery.AttemptCount)
+
+					updates["status"] = model.DeliveryRetrying
+
+					// 使用数据库时钟计算下次执行时间
+					updates["next_attempt_at"] = gorm.Expr(
+						`clock_timestamp() +
+                         ? * INTERVAL '1 millisecond'`,
+						delay.Milliseconds(),
+					)
+				}
+
+				// 更新 Delivery，结束本次领取生命周期
+				result := tx.Model(&model.Delivery{}).
+					Where("id = ?", delivery.ID).
+					Where("status = ?", model.DeliveryProcessing).
+					Where("attempt_count = ?", delivery.AttemptCount).
+					Where("lease_until <= clock_timestamp()").
+					Updates(updates)
+
+				if result.Error != nil {
+					return result.Error
+				}
+
+				if result.RowsAffected != 1 {
+					return fmt.Errorf(
+						"恢复投递任务失败: delivery_id=%d",
+						delivery.ID,
+					)
+				}
+
+				// 将本次执行记录标记为 UNKNOWN
+				attemptResult := tx.Model(
+					&model.DeliveryAttempt{},
+				).
+					Where("delivery_id = ?", delivery.ID).
+					Where("attempt_no = ?", delivery.AttemptCount).
+					Where("status = ?", model.AttemptProcessing).
+					Updates(map[string]any{
+						"status":        model.AttemptUnknown,
+						"error_message": "任务租约过期，投递结果未知",
+						"finished_at": gorm.Expr(
+							"clock_timestamp()",
+						),
+					})
+
+				if attemptResult.Error != nil {
+					return attemptResult.Error
+				}
+
+				if attemptResult.RowsAffected != 1 {
+					return fmt.Errorf(
+						"恢复投递记录失败: delivery_id=%d, attempt_no=%d",
+						delivery.ID,
+						delivery.AttemptCount,
+					)
+				}
+
+				recovered++
+			}
+
+			return nil
+		},
+	)
+
+	// 事务失败意味着本批次修改全部回滚
+	if err != nil {
+		return 0, err
+	}
+
+	return recovered, nil
+}
+
+// GetByID 查询指定应用下的投递任务
+func (r *DeliveryRepository) GetByID(
+	ctx context.Context,
+	appID int64,
+	deliveryID int64,
+) (*model.Delivery, error) {
+	var delivery model.Delivery
+
+	err := r.db.WithContext(ctx).
+		Where("id = ?", deliveryID).
+		Where("application_id = ?", appID).
+		First(&delivery).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &delivery, nil
+}
+
+// ListByEventID 查询事件关联的投递任务
+func (r *DeliveryRepository) ListByEventID(
+	ctx context.Context,
+	appID int64,
+	eventID int64,
+	cursor *int64,
+	limit int,
+) ([]model.Delivery, error) {
+	var deliveries []model.Delivery
+
+	query := r.db.WithContext(ctx).
+		Where("application_id = ?", appID).
+		Where("event_id = ?", eventID)
+
+	if cursor != nil {
+		query = query.Where("id > ?", *cursor)
+	}
+
+	err := query.
+		Order("id ASC").
+		Limit(limit).
+		Find(&deliveries).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return deliveries, nil
+}
+
+type AttemptTimes struct {
+	FirstAttemptAt *time.Time `gorm:"column:first_attempt_at"`
+	LastAttemptAt  *time.Time `gorm:"column:last_attempt_at"`
+}
+
+func (r *DeliveryRepository) GetAttemptTimes(
+	ctx context.Context,
+	appID int64,
+	deliveryID int64,
+) (*AttemptTimes, error) {
+	var result AttemptTimes
+
+	err := r.db.WithContext(ctx).
+		Model(&model.DeliveryAttempt{}).
+		Select(`
+            MIN(delivery_attempts.started_at) AS first_attempt_at,
+            MAX(delivery_attempts.started_at) AS last_attempt_at
+        `).
+		Joins(`
+            JOIN deliveries
+                ON deliveries.id = delivery_attempts.delivery_id
+        `).
+		Where("delivery_attempts.delivery_id = ?", deliveryID).
+		Where("deliveries.application_id = ?", appID).
+		Scan(&result).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &result, nil
+}

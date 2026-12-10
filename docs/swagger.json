@@ -96,6 +96,36 @@
                 },
                 "type": "object"
             },
+            "dto.CursorResponse-dto_DeliveryAttemptResponse": {
+                "properties": {
+                    "has_more": {
+                        "type": "boolean"
+                    },
+                    "list": {
+                        "items": {
+                            "$ref": "#/components/schemas/dto.DeliveryAttemptResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "dto.CursorResponse-dto_DeliveryResponse": {
+                "properties": {
+                    "has_more": {
+                        "type": "boolean"
+                    },
+                    "list": {
+                        "items": {
+                            "$ref": "#/components/schemas/dto.DeliveryResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
             "dto.CursorResponse-dto_SubscriptionResponse": {
                 "properties": {
                     "has_more": {
@@ -107,6 +137,85 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "dto.DeliveryAttemptResponse": {
+                "properties": {
+                    "attempt_no": {
+                        "type": "integer"
+                    },
+                    "delivery_id": {
+                        "type": "integer"
+                    },
+                    "duration_ms": {
+                        "type": "integer"
+                    },
+                    "error_message": {
+                        "type": "string"
+                    },
+                    "finished_at": {
+                        "type": "string"
+                    },
+                    "http_status": {
+                        "type": "integer"
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "started_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "dto.DeliveryResponse": {
+                "properties": {
+                    "attempt_count": {
+                        "type": "integer"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "endpoint": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "integer"
+                    },
+                    "first_attempt_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "last_attempt_at": {
+                        "type": "string"
+                    },
+                    "max_attempts": {
+                        "type": "integer"
+                    },
+                    "next_attempt_at": {
+                        "type": "string"
+                    },
+                    "replay_of_id": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "subscription_id": {
+                        "type": "integer"
+                    },
+                    "timeout_ms": {
+                        "type": "integer"
+                    },
+                    "updated_at": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -126,7 +235,9 @@
                     }
                 },
                 "required": [
-                    "data"
+                    "data",
+                    "event_id",
+                    "type"
                 ],
                 "type": "object"
             },
@@ -160,6 +271,48 @@
                     },
                     "data": {
                         "$ref": "#/components/schemas/dto.ApplicationResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "dto.Response-dto_CursorResponse-dto_DeliveryAttemptResponse": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/dto.CursorResponse-dto_DeliveryAttemptResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "dto.Response-dto_CursorResponse-dto_DeliveryResponse": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/dto.CursorResponse-dto_DeliveryResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "dto.Response-dto_DeliveryResponse": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/dto.DeliveryResponse"
                     },
                     "message": {
                         "type": "string"
@@ -577,6 +730,114 @@
                 ]
             }
         },
+        "/api/v1/deliveries/{id}": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "投递任务ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/dto.Response-dto_DeliveryResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/dto.Response-any"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "summary": "获取投递任务详情",
+                "tags": [
+                    "投递管理"
+                ]
+            }
+        },
+        "/api/v1/deliveries/{id}/attempts": {
+            "get": {
+                "description": "根据投递任务ID分页查询投递执行记录，按照投递次数升序排列",
+                "parameters": [
+                    {
+                        "description": "投递任务ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "分页游标（上一页最后一条记录的attempt_no）",
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页数量",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "default": 20,
+                            "maximum": 100,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/dto.Response-dto_CursorResponse-dto_DeliveryAttemptResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/dto.Response-any"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "summary": "获取投递历史",
+                "tags": [
+                    "投递管理"
+                ]
+            }
+        },
         "/api/v1/events": {
             "post": {
                 "description": "发布事件",
@@ -623,6 +884,71 @@
                 "summary": "发布事件",
                 "tags": [
                     "事件管理"
+                ]
+            }
+        },
+        "/api/v1/events/{id}/deliveries": {
+            "get": {
+                "description": "根据事件ID分页查询关联的投递任务，按照任务ID升序排列",
+                "parameters": [
+                    {
+                        "description": "事件ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "分页游标（上一页最后一条记录的ID）",
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "每页数量",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "default": 20,
+                            "maximum": 100,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/dto.Response-dto_CursorResponse-dto_DeliveryResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/dto.Response-any"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "summary": "获取事件投递任务列表",
+                "tags": [
+                    "投递管理"
                 ]
             }
         },

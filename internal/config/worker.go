@@ -34,6 +34,8 @@ type WorkerConfig struct {
 
 	// 任务租约的额外安全时间
 	LeaseBuffer time.Duration `mapstructure:"WORKER_LEASE_BUFFER" validate:"gt=0"`
+	// 单次扫描最多恢复的过期任务数量。
+	RecoveryBatchSize int `mapstructure:"WORKER_RECOVERY_BATCH_SIZE" validate:"gt=0"`
 }
 
 type WorkerRuntimeConfig struct {
@@ -54,6 +56,7 @@ func registerWorker(v *viper.Viper) error {
 		"WORKER_RETRY_BASE_DELAY":       2 * time.Second,
 		"WORKER_RETRY_MAX_DELAY":        60 * time.Second,
 		"WORKER_LEASE_BUFFER":           15 * time.Second,
+		"WORKER_RECOVERY_BATCH_SIZE":    100,
 	})
 }
 
