@@ -40,15 +40,3 @@ func (p RetryPolicy) Delay(
 		rand.Int63n(int64(upper)),
 	)
 }
-
-func ShouldRetry(
-	statusCode int,
-	err error,
-) bool {
-	if statusCode != 0 {
-		return statusCode == 429 ||
-			statusCode >= 500 && statusCode <= 599
-	}
-	// 没有 HTTP 响应时，不代表所有本地错误都能重试
-	return err != nil
-}

@@ -1,6 +1,7 @@
 package router
 
 import (
+	"fmt"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
@@ -14,7 +15,9 @@ func New(db *gorm.DB) *gin.Engine {
 	r := gin.New()
 
 	r.Use(
-		gin.Logger(),
+		gin.LoggerWithFormatter(func(p gin.LogFormatterParams) string {
+			return fmt.Sprintf("HTTP method=%s status=%d duration=%s\n", p.Method, p.StatusCode, p.Latency)
+		}),
 		middleware.RecoveryHandler(),
 		middleware.RequestID(),
 		middleware.BusinessErrorHandler(),

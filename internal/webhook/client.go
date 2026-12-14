@@ -3,11 +3,12 @@ package webhook
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
+	"sync/atomic"
 	"time"
 
 	"github.com/hbx286/event-relay/internal/config"
@@ -16,9 +17,10 @@ import (
 const MaxResponseBodySize = 64 * 1024
 
 type DeliveryResult struct {
-	StatusCode   int
-	Duration     time.Duration
-	ResponseBody []byte
+	RequestStarted bool
+	StatusCode     int
+	Duration       time.Duration
+	ResponseBody   []byte
 }
 
 // 判断 HTTP 响应是否成功
@@ -115,8 +117,16 @@ func (c *WebhookClient) Send(
 	// 设置 Content-Type 为 application/json
 	req.Header.Set("Content-Type", "application/json")
 
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	var started atomic.Bool
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+		WroteHeaders: func() { started.Store(true) },
+	}))
 	// 调用 http.Client.Do 发送请求
 	resp, err := c.client.Do(req)
+	result.RequestStarted = started.Load()
 
 	// 如果请求失败, 记录已耗费时间
 	if err != nil {
@@ -144,14 +154,14 @@ func (c *WebhookClient) Send(
 	body, err := io.ReadAll(reader)
 	if err != nil {
 		result.Duration = time.Since(start)
-		return result, err
+		return result, fmt.Errorf("%w: %w", ErrResponseBody, err)
 	}
 
 	// 判断响应体是否超过大小限制
 	// 如果超过，记录耗时并返回错误
 	if len(body) > MaxResponseBodySize {
 		result.Duration = time.Since(start)
-		return result, errors.New("响应体超过大小限制")
+		return result, ErrResponseBody
 	}
 
 	// 保存响应体及请求执行耗时

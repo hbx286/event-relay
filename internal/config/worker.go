@@ -8,6 +8,7 @@ import (
 
 // WorkerConfig 定义投递引擎自身的配置
 type WorkerConfig struct {
+	DatabaseTimeout time.Duration `mapstructure:"WORKER_DATABASE_TIMEOUT" validate:"gt=0"`
 	// Worker Goroutine 数量
 	Count int `mapstructure:"WORKER_COUNT" validate:"gt=0"`
 
@@ -47,6 +48,7 @@ type WorkerRuntimeConfig struct {
 // 注册 Worker 模块的默认配置与环境变量
 func registerWorker(v *viper.Viper) error {
 	return registerDefaults(v, map[string]any{
+		"WORKER_DATABASE_TIMEOUT":       3 * time.Second,
 		"WORKER_COUNT":                  5,
 		"WORKER_CHANNEL_CAPACITY":       10,
 		"WORKER_BATCH_SIZE":             100,

@@ -3,8 +3,10 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 	"log/slog"
 	"time"
 
@@ -76,7 +78,7 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 		if err := w.pool.Stop(shutdownCtx); err != nil {
 			slog.Warn(
 				"Worker Pool 停机超时，取消在途任务",
-				"error", err,
+				"error_category", fmt.Sprintf("%T", err),
 			)
 
 			// 第二阶段：通知正在执行的任务取消
@@ -95,7 +97,7 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 			if err := w.pool.Stop(forceCtx); err != nil {
 				slog.Error(
 					"Worker 未能在规定时间内退出",
-					"error", err,
+					"error_category", fmt.Sprintf("%T", err),
 				)
 			} else {
 				slog.Info("Worker Pool 取消后已退出")
@@ -150,12 +152,14 @@ func (w *DeliveryWorker) scan(ctx context.Context) {
 	// 根据可用容量限制数据库读取数量
 	limit := min(w.cfg.BatchSize, available)
 
-	deliveries, err := w.repo.ListReady(ctx, limit)
+	scanCtx, scanCancel := context.WithTimeout(ctx, w.databaseTimeout())
+	defer scanCancel()
+	deliveries, err := w.repo.ListReady(scanCtx, limit)
 	if err != nil {
 		slog.ErrorContext(
 			ctx,
 			"扫描投递任务出错",
-			"error", err,
+			"error_category", fmt.Sprintf("%T", err),
 		)
 		return
 	}
@@ -193,7 +197,7 @@ func (w *DeliveryWorker) scan(ctx context.Context) {
 				ctx,
 				"提交投递任务失败",
 				"delivery_id", delivery.ID,
-				"error", err,
+				"error_category", fmt.Sprintf("%T", err),
 			)
 			return
 		}
@@ -217,11 +221,13 @@ func (w *DeliveryWorker) process(
 	}
 
 	// 调用 DeliveryRepository.Claim 领取任务
+	claimCtx, claimCancel := context.WithTimeout(ctx, w.databaseTimeout())
+	defer claimCancel()
 	claimed, err := w.repo.Claim(
-		ctx,
+		claimCtx,
 		delivery.ID,
 		w.workerID,
-		w.cfg.LeaseBuffer,
+		max(w.cfg.LeaseBuffer, 3*w.databaseTimeout()),
 	)
 
 	// 如果领取过程出现错误
@@ -230,7 +236,7 @@ func (w *DeliveryWorker) process(
 		slog.ErrorContext(
 			ctx,
 			"处理投递任务出错",
-			"error", err,
+			"error_category", fmt.Sprintf("%T", err),
 		)
 		return
 	}
@@ -244,15 +250,24 @@ func (w *DeliveryWorker) process(
 	// 领取任务时间
 	startedAt := time.Now()
 
+	dbTimeout := w.cfg.DatabaseTimeout
+	if dbTimeout <= 0 {
+		dbTimeout = 3 * time.Second
+	}
+	dbTimeout = w.databaseTimeout()
+	eventCtx, eventCancel := context.WithTimeout(ctx, dbTimeout)
+	defer eventCancel()
 	// 根据 delivery.EventID 查询原始事件
-	event, err := w.eventRepo.GetByID(ctx, delivery.EventID)
+	event, err := w.eventRepo.GetByID(eventCtx, delivery.EventID)
 
 	if err != nil {
-		slog.ErrorContext(
-			ctx,
-			"处理投递任务出错",
-			"error", err,
-		)
+		if errors.Is(err, context.Canceled) {
+			err = context.Canceled
+		} else if errors.Is(err, gorm.ErrRecordNotFound) {
+			err = webhook.ErrEventMissing
+		} else {
+			err = webhook.ErrEventLookup
+		}
 		// 更新任务失败状态
 		w.finish(
 			ctx,
@@ -279,8 +294,9 @@ func (w *DeliveryWorker) process(
 		slog.ErrorContext(
 			ctx,
 			"序列化失败",
-			"error", err,
+			"error_category", webhook.SafeErrorMessage(webhook.ErrSerialization),
 		)
+		err = webhook.ErrSerialization
 		// 更新任务失败状态
 		w.finish(
 			ctx,
@@ -302,13 +318,13 @@ func (w *DeliveryWorker) process(
 
 	// 如果请求出现错误
 	// 记录 delivery_id、请求耗时和错误信息
-	if err != nil {
+	if err != nil && (result == nil || result.StatusCode == 0) {
 		slog.InfoContext(
 			ctx,
 			"请求webhook失败",
 			slog.Int64("delivery_id", delivery.ID),
 			slog.Int64("duration_ms", result.Duration.Milliseconds()),
-			"error", err,
+			"error_category", webhook.SafeErrorMessage(err),
 		)
 
 		// 保存失败结果
@@ -354,7 +370,7 @@ func (w *DeliveryWorker) process(
 		delivery,
 		startedAt,
 		result,
-		nil,
+		err,
 	)
 }
 
@@ -377,7 +393,6 @@ func (w *DeliveryWorker) finish(
 		retryable,
 		attemptNo,
 		delivery.MaxAttempts,
-		now,
 		w.retryPolicy,
 	)
 
@@ -392,8 +407,15 @@ func (w *DeliveryWorker) finish(
 
 	if success {
 		attempt.Status = model.AttemptSuccess
+	} else if errors.Is(cause, context.Canceled) && result != nil && result.RequestStarted && result.StatusCode == 0 {
+		attempt.Status = model.AttemptUnknown
 	}
 
+	if errors.Is(cause, webhook.ErrResponseBody) {
+		message := webhook.SafeErrorMessage(cause)
+		attempt.ErrorMessage = &message
+		slog.InfoContext(ctx, "HTTP 响应体异常", "delivery_id", delivery.ID, "http_status", result.StatusCode, "error_category", message)
+	}
 	// 判断 result 是否为 nil
 	// 如果不为 nil：
 	// 保存 DurationMS
@@ -431,7 +453,7 @@ func (w *DeliveryWorker) finish(
 	// 避免原 Worker Context 取消后无法保存执行结果
 	saveCtx, cancel := context.WithTimeout(
 		context.WithoutCancel(ctx),
-		3*time.Second,
+		w.databaseTimeout(),
 	)
 	defer cancel()
 
@@ -449,7 +471,7 @@ func (w *DeliveryWorker) finish(
 		saveCtx,
 		*delivery.ClaimToken,
 		outcome.Status,
-		outcome.NextAttemptAt,
+		outcome.RetryDelay,
 		attempt,
 	)
 
@@ -460,7 +482,18 @@ func (w *DeliveryWorker) finish(
 			"保存投递结果失败",
 			"delivery_id", delivery.ID,
 			"attempt_no", attempt.AttemptNo,
-			"error", err,
+			"error_category", fmt.Sprintf("%T", err),
 		)
 	}
+}
+
+func (w *DeliveryWorker) databaseTimeout() time.Duration {
+	timeout := w.cfg.DatabaseTimeout
+	if timeout <= 0 {
+		timeout = 3 * time.Second
+	}
+	if w.cfg.LeaseBuffer > 0 {
+		timeout = min(timeout, w.cfg.LeaseBuffer)
+	}
+	return max(timeout, time.Nanosecond)
 }

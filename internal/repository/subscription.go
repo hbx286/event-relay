@@ -22,6 +22,8 @@ func (r *SubscriptionRepository) List(
 	cursor *int64,
 	limit int,
 ) ([]model.Subscription, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var subscriptions []model.Subscription
 
 	stmt := r.db.WithContext(ctx)
@@ -40,6 +42,8 @@ func (r *SubscriptionRepository) ListByApplicationID(
 	cursor *int64,
 	limit int,
 ) ([]model.Subscription, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var subscriptions []model.Subscription
 
 	stmt := r.db.WithContext(ctx).Where("application_id = ?", application_id)
@@ -56,6 +60,8 @@ func (r *SubscriptionRepository) GetByID(
 	ctx context.Context,
 	id int64,
 ) (*model.Subscription, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var sub model.Subscription
 
 	err := r.db.WithContext(ctx).Where("id = ?", id).First(&sub).Error
@@ -71,6 +77,8 @@ func (r *SubscriptionRepository) Create(
 	ctx context.Context,
 	sub *model.Subscription,
 ) error {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	return r.db.WithContext(ctx).Create(sub).Error
 }
 
@@ -80,6 +88,8 @@ func (r *SubscriptionRepository) Update(
 	id int64,
 	data map[string]any,
 ) error {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	result := r.db.WithContext(ctx).Model(&model.Subscription{}).Where("id = ?", id).Updates(data)
 	if result.Error != nil {
 		return result.Error
@@ -96,6 +106,8 @@ func (r *SubscriptionRepository) Delete(
 	ctx context.Context,
 	id int64,
 ) error {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	result := r.db.WithContext(ctx).Where("id = ?", id).Delete(&model.Subscription{})
 	if result.Error != nil {
 		return result.Error
@@ -113,6 +125,8 @@ func (r *SubscriptionRepository) ListByApplicationIDAndEventType(
 	applicationID int64,
 	eventType string,
 ) ([]model.Subscription, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var subscriptions []model.Subscription
 
 	err := r.db.WithContext(ctx).

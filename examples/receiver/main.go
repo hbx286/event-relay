@@ -40,12 +40,12 @@ func saveRecord(
 
 	// 3. 判断读取是否失败
 	if err != nil {
-		return errors.New("非法 JSON 请求体")
+		return err
 	}
 
 	// 4. 使用 json.Valid 校验 JSON 合法性
 	if !json.Valid(body) || bytes.Equal(bytes.TrimSpace(body), []byte("null")) {
-		return err
+		return errors.New("非法 JSON 请求体")
 	}
 
 	// 5. 构造 Record

@@ -12,11 +12,13 @@ type DeliveryResponse struct {
 	Status         string     `json:"status"`
 	AttemptCount   int32      `json:"attempt_count"`
 	NextAttemptAt  *time.Time `json:"next_attempt_at"`
+	// FirstAttemptAt 首次尝试开始时间；列表与详情均返回，尚无尝试时为 null。
 	FirstAttemptAt *time.Time `json:"first_attempt_at"`
-	LastAttemptAt  *time.Time `json:"last_attempt_at"`
-	ReplayOfID     *int64     `json:"replay_of_id"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	// LastAttemptAt 最近尝试开始时间；包含 PROCESSING 和 UNKNOWN。
+	LastAttemptAt *time.Time `json:"last_attempt_at"`
+	ReplayOfID    *int64     `json:"replay_of_id"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 type DeliveryAttemptResponse struct {

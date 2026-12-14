@@ -25,6 +25,8 @@ func (r *ApplicationRepository) List(
 	cursor *int64,
 	limit int,
 ) ([]model.Application, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var applications []model.Application
 	stmt := r.db.WithContext(ctx)
 	if cursor != nil {
@@ -39,6 +41,8 @@ func (r *ApplicationRepository) Create(
 	ctx context.Context,
 	app *model.Application,
 ) error {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	return r.db.WithContext(ctx).Create(app).Error
 }
 
@@ -47,6 +51,8 @@ func (r *ApplicationRepository) GetByID(
 	ctx context.Context,
 	id int64,
 ) (*model.Application, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var app model.Application
 
 	err := r.db.WithContext(ctx).
@@ -65,6 +71,8 @@ func (r *ApplicationRepository) GetByName(
 	ctx context.Context,
 	name string,
 ) (*model.Application, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var app model.Application
 
 	err := r.db.WithContext(ctx).
@@ -84,6 +92,8 @@ func (r *ApplicationRepository) GetByAPIKeyHash(
 	ctx context.Context,
 	hash string,
 ) (*model.Application, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var app model.Application
 
 	err := r.db.WithContext(ctx).
@@ -104,6 +114,8 @@ func (r *ApplicationRepository) Update(
 	id int64,
 	data map[string]any,
 ) error {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	result := r.db.WithContext(ctx).Model(&model.Application{}).Where("id = ?", id).Updates(data)
 	if result.Error != nil {
 		return result.Error
@@ -120,6 +132,8 @@ func (r *ApplicationRepository) DeleteByID(
 	ctx context.Context,
 	id int64,
 ) error {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	result := r.db.WithContext(ctx).Where("id = ?", id).Delete(&model.Application{})
 	if result.Error != nil {
 		return result.Error

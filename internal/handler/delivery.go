@@ -10,6 +10,7 @@ import (
 	"github.com/hbx286/event-relay/internal/middleware"
 	"github.com/hbx286/event-relay/internal/model"
 	"github.com/hbx286/event-relay/internal/service"
+	"github.com/hbx286/event-relay/internal/webhook"
 )
 
 type DeliveryHandler struct {
@@ -169,7 +170,7 @@ func (h *DeliveryHandler) ListAttempts(
 
 // 查询事件关联的投递任务
 // @Summary 获取事件投递任务列表
-// @Description 根据事件ID分页查询关联的投递任务，按照任务ID升序排列
+// @Description 根据事件ID分页查询关联的投递任务，按照任务ID升序排列；首次与最近尝试时间与详情一致，无尝试时为 null
 // @Tags 投递管理
 // @Produce json
 // @Security ApiKeyAuth
@@ -321,6 +322,8 @@ func toDeliveryResponse(
 	delivery *model.Delivery,
 ) dto.DeliveryResponse {
 	result := dto.DeliveryResponse{
+		FirstAttemptAt: delivery.FirstAttemptAt,
+		LastAttemptAt:  delivery.LastAttemptAt,
 		ID:             delivery.ID,
 		EventID:        delivery.EventID,
 		SubscriptionID: delivery.SubscriptionID,
@@ -357,7 +360,7 @@ func toDeliveryAttemptResponse(
 		Status:       string(attempt.Status),
 		HTTPStatus:   attempt.HTTPStatus,
 		DurationMS:   attempt.DurationMS,
-		ErrorMessage: attempt.ErrorMessage,
+		ErrorMessage: webhook.SafeStoredError(attempt.ErrorMessage),
 		StartedAt:    attempt.StartedAt,
 		FinishedAt:   attempt.FinishedAt,
 	}

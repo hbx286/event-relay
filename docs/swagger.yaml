@@ -130,10 +130,12 @@ components:
         event_id:
           type: integer
         first_attempt_at:
+          description: FirstAttemptAt 首次尝试开始时间；列表与详情均返回，尚无尝试时为 null。
           type: string
         id:
           type: integer
         last_attempt_at:
+          description: LastAttemptAt 最近尝试开始时间；包含 PROCESSING 和 UNKNOWN。
           type: string
         max_attempts:
           type: integer
@@ -616,7 +618,7 @@ paths:
       - 事件管理
   /api/v1/events/{id}/deliveries:
     get:
-      description: 根据事件ID分页查询关联的投递任务，按照任务ID升序排列
+      description: 根据事件ID分页查询关联的投递任务，按照任务ID升序排列；首次与最近尝试时间与详情一致，无尝试时为 null
       parameters:
       - description: 事件ID
         in: path

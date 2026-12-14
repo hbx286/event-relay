@@ -2,10 +2,13 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/hbx286/event-relay/internal/model"
 )
+
+var ErrPoolStopped = errors.New("worker pool stopped")
 
 type DeliveryJob struct {
 	Delivery model.Delivery
@@ -36,6 +39,10 @@ type DeliveryPool struct {
 	done chan struct{}
 	// 保证任务 Channel 只会被关闭一次
 	stopOnce sync.Once
+	submitMu sync.Mutex
+	submitWG sync.WaitGroup
+	stopped  bool
+	stopping chan struct{}
 }
 
 func NewDeliveryPool(
@@ -49,6 +56,7 @@ func NewDeliveryPool(
 		processor:   processor,
 		inFlight:    make(map[int64]struct{}),
 		done:        make(chan struct{}),
+		stopping:    make(chan struct{}),
 	}
 }
 
@@ -101,6 +109,14 @@ func (p *DeliveryPool) Submit(
 		return err
 	}
 
+	p.submitMu.Lock()
+	if p.stopped {
+		p.submitMu.Unlock()
+		return ErrPoolStopped
+	}
+	p.submitWG.Add(1)
+	p.submitMu.Unlock()
+	defer p.submitWG.Done()
 	deliveryID := job.Delivery.ID
 
 	// 尝试登记任务
@@ -109,6 +125,9 @@ func (p *DeliveryPool) Submit(
 		return nil
 	}
 	select {
+	case <-p.stopping:
+		p.release(deliveryID)
+		return ErrPoolStopped
 	case <-ctx.Done():
 		// 提交失败，撤销登记
 		p.release(deliveryID)
@@ -122,7 +141,11 @@ func (p *DeliveryPool) Stop(
 	ctx context.Context,
 ) error {
 	p.stopOnce.Do(func() {
-		close(p.jobs)
+		p.submitMu.Lock()
+		p.stopped = true
+		close(p.stopping)
+		p.submitMu.Unlock()
+		go func() { p.submitWG.Wait(); close(p.jobs) }()
 	})
 
 	select {

@@ -71,11 +71,13 @@ CREATE TABLE deliveries (
     attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0 AND attempt_count <= max_attempts),
     next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     -- 分布式 Worker 任务领取信息
+    recovery_checked_at TIMESTAMPTZ,
+    recovery_error TEXT,
     worker_id VARCHAR(64),
     lease_until TIMESTAMPTZ,
     claim_token UUID,
     -- 手动重放
-    replay_of_id BIGINT REFERENCES deliveries(id),
+    replay_of_id BIGINT,
     replay_key VARCHAR(128),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -86,6 +88,12 @@ CREATE TABLE deliveries (
         (replay_of_id IS NULL AND replay_key IS NULL)
         OR
         (replay_of_id IS NOT NULL AND replay_key IS NOT NULL)
+    ),
+    UNIQUE (application_id, id),
+    CONSTRAINT deliveries_replay_application_fk FOREIGN KEY(application_id,replay_of_id) REFERENCES deliveries(application_id,id),
+    CONSTRAINT deliveries_claim_consistency CHECK (
+      (status='PROCESSING' AND worker_id IS NOT NULL AND worker_id <> '' AND lease_until IS NOT NULL AND claim_token IS NOT NULL AND attempt_count>0)
+      OR (status<>'PROCESSING' AND worker_id IS NULL AND lease_until IS NULL AND claim_token IS NULL)
     ),
     UNIQUE (replay_of_id, replay_key)
 );

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -19,13 +20,13 @@ func main() {
 	logger.Init()
 	cfg, err := config.LoadWorker()
 	if err != nil {
-		slog.Error("加载配置失败", "error", err)
+		slog.Error("加载配置失败", "error_category", fmt.Sprintf("%T", err))
 		os.Exit(1)
 	}
 
 	db, cleanup, err := database.New(cfg.Database)
 	if err != nil {
-		slog.Error("初始化数据库失败", "error", err)
+		slog.Error("初始化数据库失败", "error_category", fmt.Sprintf("%T", err))
 		os.Exit(1)
 	}
 	defer cleanup()

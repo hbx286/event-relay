@@ -18,6 +18,8 @@ func (r *EventRepository) GetByID(
 	ctx context.Context,
 	id int64,
 ) (*model.Event, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var event model.Event
 
 	err := r.db.WithContext(ctx).
@@ -41,6 +43,8 @@ func (r *EventRepository) Create(
 	ctx context.Context,
 	event *model.Event,
 ) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	result := r.db.WithContext(ctx).
 		Clauses(clause.OnConflict{
 			Columns: []clause.Column{
@@ -63,6 +67,8 @@ func (r *EventRepository) GetByExternalID(
 	applicationID int64,
 	externalID string,
 ) (*model.Event, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var event model.Event
 
 	err := r.db.WithContext(ctx).
@@ -83,6 +89,8 @@ func (r *EventRepository) GetByApplicationIDAndID(
 	appID int64,
 	eventID int64,
 ) (*model.Event, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var event model.Event
 
 	err := r.db.WithContext(ctx).
@@ -103,6 +111,8 @@ func (r *EventRepository) IsSameContent(
 	eventType string,
 	payload datatypes.JSON,
 ) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var count int64
 
 	err := r.db.WithContext(ctx).

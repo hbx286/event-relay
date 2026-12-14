@@ -27,6 +27,8 @@ func (r *DeliveryAttemptRepository) ListByDeliveryID(
 	cursor *int32,
 	limit int,
 ) ([]model.DeliveryAttempt, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryTimeout)
+	defer cancel()
 	var attempts []model.DeliveryAttempt
 
 	query := r.db.WithContext(ctx).

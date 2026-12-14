@@ -1,0 +1,154 @@
+{
+  "baseline": "05ad0ff",
+  "environment": "dedicated postgres:17 container eventrelay-day5-final, localhost:55435",
+  "databases": [
+    "eventrelay_day5_repo_final",
+    "eventrelay_day5_e2e_acceptance"
+  ],
+  "results": [
+    {
+      "name": "batch1",
+      "command": "go test ./internal/model ./internal/webhook ./internal/worker -run TestDeliveryStatus|TestHTTP|TestResponse|TestTimeout|TestRetry|TestClassify|TestLocal|TestDecide|TestCancel|TestEvent|TestTransient|TestDeliveryWorkerEndToEnd -json -count=1",
+      "exit_code": 0,
+      "seconds": 2.73,
+      "tests_and_subtests": {
+        "pass": 71,
+        "fail": 0,
+        "skip": 0
+      }
+    },
+    {
+      "name": "batch2",
+      "command": "go test ./internal/repository ./internal/worker -run TestRepositoryIntegration/(concurrent|claim|finish|expired|exhausted|bad)|TestPool|TestSubmit|TestConcurrentSubmit|TestRecovery|TestRepositoryDeadline|TestWorkerProcessKillAndRestart|TestPostgresTemporary -json -count=1",
+      "exit_code": 0,
+      "seconds": 8.95,
+      "tests_and_subtests": {
+        "pass": 19,
+        "fail": 0,
+        "skip": 0
+      }
+    },
+    {
+      "name": "batch3",
+      "command": "go test ./internal/repository ./internal/worker -run TestRepositoryIntegration|TestLegacy|TestDeliveryWorkerEndToEnd -json -count=1",
+      "exit_code": 0,
+      "seconds": 2.39,
+      "tests_and_subtests": {
+        "pass": 22,
+        "fail": 0,
+        "skip": 0
+      }
+    },
+    {
+      "name": "batch4",
+      "command": "go test ./examples/receiver ./internal/webhook ./internal/worker -run TestInvalidJSON|TestOversize|TestHTTP|TestResponse|TestTimeout|TestCanceledBefore|TestSensitive -json -count=1",
+      "exit_code": 0,
+      "seconds": 1.01,
+      "tests_and_subtests": {
+        "pass": 19,
+        "fail": 0,
+        "skip": 0
+      }
+    },
+    {
+      "name": "build",
+      "command": "go build ./...",
+      "exit_code": 0,
+      "seconds": 1.25,
+      "tests_and_subtests": {
+        "pass": 0,
+        "fail": 0,
+        "skip": 0
+      }
+    },
+    {
+      "name": "vet",
+      "command": "go vet ./...",
+      "exit_code": 0,
+      "seconds": 0.2,
+      "tests_and_subtests": {
+        "pass": 0,
+        "fail": 0,
+        "skip": 0
+      }
+    },
+    {
+      "name": "test",
+      "command": "go test ./... -json -count=1",
+      "exit_code": 0,
+      "seconds": 10.57,
+      "tests_and_subtests": {
+        "pass": 100,
+        "fail": 0,
+        "skip": 0
+      }
+    },
+    {
+      "name": "race",
+      "command": "go test ./... -race -json -count=1",
+      "exit_code": 0,
+      "seconds": 12.69,
+      "tests_and_subtests": {
+        "pass": 100,
+        "fail": 0,
+        "skip": 0
+      }
+    }
+  ],
+  "consistency": [
+    {
+      "command": "docker exec -i eventrelay-day5-final psql -U postgres -d eventrelay_day5_repo_final -v ON_ERROR_STOP=1 < scripts/check_consistency.sql",
+      "exit_code": 0
+    },
+    {
+      "command": "docker exec -i eventrelay-day5-final psql -U postgres -d eventrelay_day5_e2e_acceptance -v ON_ERROR_STOP=1 < scripts/check_consistency.sql",
+      "exit_code": 0
+    }
+  ],
+  "negative_consistency": {
+    "exit_code": 3,
+    "expected": "nonzero; transaction rolled back on disconnect"
+  },
+  "swagger": {
+    "exit_code": 0,
+    "paths": 12,
+    "checks": [
+      "OpenAPI 3.1",
+      "existing paths preserved",
+      "attempt timestamp descriptions",
+      "list/detail contract"
+    ]
+  },
+  "counting": "Go test JSON pass/fail/skip events with Test set; includes parent tests and subtests, excludes package summary events",
+  "logs": "/tmp/day5-evidence",
+  "earlier_failures": [
+    {
+      "description": "baseline known defects and sandbox HTTP listen restrictions",
+      "exit_code": 1
+    },
+    {
+      "description": "first E2E refused unsafe database name eventrelay_day5_e2e",
+      "exit_code": 1
+    },
+    {
+      "description": "first two Swagger invocations used wrong generator or omitted explicit source directories",
+      "exit_code": 1
+    },
+    {
+      "description": "Delivery row lock starvation regression before fix",
+      "exit_code": 1,
+      "evidence": "/tmp/day5-lock-red.json"
+    },
+    {
+      "description": "race before final deadline fix: successful HTTP Finish exceeded 25ms, plus regression test before SKIP LOCKED fix",
+      "exit_code": 1,
+      "pass": 96,
+      "fail": 3,
+      "skip": 0
+    },
+    {
+      "description": "consistency on early fault-injection database found five old recovery diagnostics; final run uses fresh databases",
+      "exit_code": 3
+    }
+  ]
+}

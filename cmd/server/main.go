@@ -20,11 +20,11 @@ import (
 func main() {
 	cfg, err := config.LoadServer()
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("server initialization failed")
 	}
 	db, cleanup, err := database.New(cfg.Database)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("server initialization failed")
 	}
 	defer cleanup()
 

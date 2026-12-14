@@ -10,8 +10,8 @@ import (
 )
 
 type DeliveryOutcome struct {
-	Status        model.DeliveryStatus
-	NextAttemptAt *time.Time
+	Status     model.DeliveryStatus
+	RetryDelay *time.Duration
 }
 
 func decideOutcome(
@@ -19,7 +19,6 @@ func decideOutcome(
 	retryable bool,
 	attemptNo int32,
 	maxAttempts int32,
-	now time.Time,
 	policy RetryPolicy,
 ) DeliveryOutcome {
 	if success {
@@ -38,10 +37,9 @@ func decideOutcome(
 		}
 	}
 	delay := policy.Delay(attemptNo)
-	nextAttemptAt := now.Add(delay)
 	return DeliveryOutcome{
-		Status:        model.DeliveryRetrying,
-		NextAttemptAt: &nextAttemptAt,
+		Status:     model.DeliveryRetrying,
+		RetryDelay: &delay,
 	}
 }
 
@@ -68,6 +66,12 @@ func classifyResult(
 		}
 	}
 
+	if errors.Is(cause, context.Canceled) {
+		return false, result != nil && result.RequestStarted
+	}
+	if errors.Is(cause, webhook.ErrEventLookup) {
+		return false, true
+	}
 	// 请求超时，允许重试
 	if errors.Is(cause, context.DeadlineExceeded) {
 		return false, true

@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 )
@@ -10,10 +11,14 @@ import (
 func (w *DeliveryWorker) recoverExpired(
 	ctx context.Context,
 ) {
+	timeout := w.cfg.DatabaseTimeout
+	if timeout <= 0 {
+		timeout = 3 * time.Second
+	}
 	// 为单次恢复操作设置超时
 	recoveryCtx, cancel := context.WithTimeout(
 		ctx,
-		5*time.Second,
+		timeout,
 	)
 	defer cancel()
 
@@ -27,7 +32,7 @@ func (w *DeliveryWorker) recoverExpired(
 		slog.ErrorContext(
 			recoveryCtx,
 			"恢复过期投递任务失败",
-			"error", err,
+			"error_category", fmt.Sprintf("%T", err),
 		)
 		return
 	}

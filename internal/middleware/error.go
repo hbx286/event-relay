@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -66,7 +67,7 @@ func BusinessErrorHandler() gin.HandlerFunc {
 			"internal server error",
 			"method", c.Request.Method,
 			"path", c.Request.URL.Path,
-			"error", err,
+			"error_category", fmt.Sprintf("%T", err),
 		)
 
 		// 7. 未知错误统一返回 HTTP 500

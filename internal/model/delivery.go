@@ -36,6 +36,9 @@ type Delivery struct {
 	LeaseUntil *time.Time
 	ClaimToken *string `gorm:"type:uuid"`
 
+	FirstAttemptAt *time.Time `gorm:"->;-:migration"`
+	LastAttemptAt  *time.Time `gorm:"->;-:migration"`
+
 	// 手动重放
 	ReplayOfID *int64
 	ReplayKey  *string `gorm:"type:varchar(128)"`
@@ -49,7 +52,7 @@ func (s DeliveryStatus) CanTransitionTo(
 	to DeliveryStatus,
 ) bool {
 	switch s {
-	case DeliveryPending, DeliveryFailed:
+	case DeliveryPending, DeliveryRetrying:
 		return to == DeliveryProcessing
 	case DeliveryProcessing:
 		return to == DeliverySuccess ||
